@@ -27,6 +27,7 @@
 <symbol id="i-gift" viewBox="0 0 24 24"><path d="M4 11h16v9H4ZM3 7h18v4H3ZM12 7v13M12 7C9 7 7 6 7 4.5S10 2 12 7c2-5 5-4 5-2.5S15 7 12 7Z"/></symbol>
 <symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4ZM4 10.5h16M8 3v4M16 3v4M9 15.5l2 2 4-4"/></symbol>
 <symbol id="i-hat" viewBox="0 0 24 24"><path d="M5 19 12 4l7 15ZM8 13l6-3M6.5 17l10-4"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5ZM9 4v13.5M15 6.5V20"/></symbol>
 </defs></svg>
 
@@ -39,6 +40,7 @@
   <canvas id="stage" aria-hidden="true"></canvas>
   <button id="play" class="jb cherry big"></button>
   <div class="tiles">
+    <button class="jb pink tile wide" id="race"><svg><use href="#i-flag"/></svg><span>Race a friend<small>Two phones, or share one</small></span></button>
     <button class="jb mango tile" id="daily"></button>
     <button class="jb lime tile" id="gift"></button>
     <button class="jb blue tile" id="open-map"><svg><use href="#i-map"/></svg><span>Levels</span></button>
@@ -64,13 +66,20 @@
     <span id="tide" class="purse" hidden></span>
   </div>
   <div class="hud"><p id="tally"></p><p id="left"></p></div>
+  <div id="rival" hidden><span>You</span><b id="score-me">0</b><div id="pips-me"></div><span>Friend</span><b id="score-them">0</b><div id="pips-them"></div></div>
   <p id="lesson" hidden></p>
-  <div id="board"></div>
+  <div class="ring"><div id="board"></div><p id="call" class="call" aria-live="assertive"></p></div>
   <footer class="tools">
     <button class="jb cream" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
     <button class="jb cream" id="reset"><svg><use href="#i-reset"/></svg>Restart</button>
     <button class="jb mango" id="hint"><svg><use href="#i-hint"/></svg>Hint</button>
   </footer>
+</main>
+
+<main id="duel" hidden>
+  <section class="half far"><div class="pit" id="pit-far"></div><p class="call" id="call-far"></p></section>
+  <div class="mid"><b id="won-far">0</b><button class="round" id="duel-quit" aria-label="Leave race"><svg><use href="#i-back"/></svg></button><b id="won-near">0</b></div>
+  <section class="half"><div class="pit" id="pit-near"></div><p class="call" id="call-near"></p></section>
 </main>
 
 <dialog id="sheet"></dialog>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { validEndpoint, vapid } from '../push/worker.js';
+import { localDB } from './local-db.js';
 import { reminder } from '../site/js/reminder.js';
 
 const apple = 'https://web.push.apple.com/abc';
@@ -26,7 +27,16 @@ test('expired addresses are deleted after a send', async t => {
   const DB = { prepare: sql => ({ bind: (...a) => ({ run: async () => log.push(sql.split(' ')[0]), all: async () => ({ results: [{ id: 'x', endpoint: apple }] }) }) }) };
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 410 }));
   await worker.scheduled({ scheduledTime: Date.now() }, { ...env, DB });
-  assert.deepEqual(log, ['UPDATE', 'DELETE']);
+  assert.deepEqual(log, ['DELETE', 'UPDATE', 'DELETE']);
+});
+test('a room hello is delivered once, and junk is refused', async () => {
+  const roomEnv = { ...env, DB: localDB() };
+  const post = body => worker.fetch(new Request('https://w/room', { method: 'POST', headers: { origin: env.SITE_ORIGIN }, body: JSON.stringify(body) }), roomEnv);
+  const take = async box => (await worker.fetch(new Request(`https://w/room/${box}`), roomEnv)).json();
+  assert.equal((await post({ to: 'wobblum-BCDFG', from: 'wobblum-BCDFG-a1', sdp: 'v=0' })).status, 200);
+  assert.equal((await post({ to: 'elsewhere', from: 'wobblum-BCDFG-a1', sdp: 'v=0' })).status, 400);
+  assert.deepEqual(await take('wobblum-BCDFG'), [{ from: 'wobblum-BCDFG-a1', sdp: 'v=0' }]);
+  assert.deepEqual(await take('wobblum-BCDFG'), []);
 });
 test('reminder text follows progress', () => {
   const now = new Date(2026, 5, 10, 18), base = { streak: 0, lastDaily: '', next: 8, lastPlayed: now - 36e5 };

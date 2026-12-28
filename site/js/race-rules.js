@@ -1,0 +1,39 @@
+// Race rules with no page or network code, so tests can share them.
+import { CAMPAIGN } from './levels.js';
+
+export const GOAL = 3;   // rounds to win a match
+const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';   // no vowels, so codes never spell anything
+export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => LETTERS[v % LETTERS.length]).join('');
+export const cleanCode = text => String(text).toUpperCase().replace(/[^A-Z]/g, '');
+export const validCode = code => new RegExp(`^[${LETTERS}]{5}$`).test(code);
+
+// Day and night trays are left out: they are the only ones you can get stuck on.
+const fair = CAMPAIGN.map((_, n) => n).filter(n => !CAMPAIGN[n].gates.some(g => g.tide !== undefined));
+export const ONLINE = fair.filter(n => CAMPAIGN[n].par >= 5 && CAMPAIGN[n].par <= 13);
+export const SHARED = fair.filter(n => CAMPAIGN[n].w <= 5 && CAMPAIGN[n].h <= 6 && CAMPAIGN[n].par >= 4 && CAMPAIGN[n].par <= 11);
+export const draw = (from, last) => { let n; do n = from[Math.floor(Math.random() * from.length)]; while (n === last); return n; };
+
+/** Did the host win? Times are in ms, null when that side has not finished. */
+export const hostWins = (host, guest) => guest === null || (host !== null && host <= guest);
+
+const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+/** A challenge travels in a link as tray.milliseconds. */
+export function readChallenge(text) {
+  const [, n, ms] = /^(\d{1,5})\.(\d{3,7})$/.exec(text) || [];
+  return n && CAMPAIGN[n] && Number(ms) < 36e5 ? { n: Number(n), ms: Number(ms) } : null;
+}
+/** Checks a message from the other phone. Returns null for anything unexpected. */
+export function readMessage(text) {
+  if (typeof text !== 'string' || text.length > 200) return null;
+  let m;
+  try { m = JSON.parse(text); } catch { return null; }
+  const score = s => Array.isArray(s) && s.length === 2 && s.every(v => whole(v, GOAL));
+  switch (m?.t) {
+    case 'round': return whole(m.n, 1e5) && score(m.score) ? { t: 'round', n: m.n, score: m.score } : null;
+    case 'gone': return whole(m.v, 99) ? { t: 'gone', v: m.v } : null;
+    case 'done': return whole(m.ms, 36e5) ? { t: 'done', ms: m.ms } : null;
+    case 'end': return typeof m.win === 'boolean' && score(m.score) ? { t: 'end', win: m.win, score: m.score } : null;
+    case 'again': case 'bye': return { t: m.t };
+    default: return null;
+  }
+}

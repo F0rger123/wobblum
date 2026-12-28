@@ -73,10 +73,30 @@ svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; s
 .hud { display: flex; justify-content: space-between; padding-top: 10px; font-variant-numeric: tabular-nums; }
 .hud b { font-size: 24px; font-weight: 900; } .hud b, .hud span { display: inline-block; }
 #lesson { margin: 8px 8px 0; padding: 11px 16px; background: var(--cream); border: 3px solid var(--ink); border-radius: 20px; font-size: 16px; }
-#board { position: relative; flex: 1; min-height: 0; margin: 8px 0; display: grid; place-items: center; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overflow: hidden; }
-#board canvas { position: absolute; cursor: grab; } #board canvas:active { cursor: grabbing; }
+.ring { position: relative; flex: 1; min-height: 0; margin: 8px 0; }
+#board, .pit { position: relative; width: 100%; height: 100%; display: grid; place-items: center; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overflow: hidden; }
+#board canvas, .pit canvas { position: absolute; cursor: grab; } #board canvas:active, .pit canvas:active { cursor: grabbing; }
 .keys button { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding-bottom: 6px; } .tools .jb { padding-inline: 6px; font-size: 17px; } .tools svg { width: 22px; height: 22px; }
+
+/* Races */
+.wide { grid-column: span 2; }
+.tools:has(#hint[hidden]) { grid-template-columns: 1fr 1fr; }
+#rival { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 10px; margin: 8px 8px 0; padding: 9px 16px; background: var(--cream); border: 3px solid var(--ink); border-radius: 20px; }
+#rival b { font-size: 22px; font-weight: 900; min-width: 1ch; text-align: center; font-variant-numeric: tabular-nums; }
+#rival div { display: flex; gap: 5px; justify-content: flex-end; } #rival i { flex: 0 1 18px; height: 14px; border-radius: 7px; border: 2px solid var(--ink); background: #fff; }
+#rival i.on { background: #ff3f58; } #rival #pips-them i.on { background: #44b4ff; }
+.racing .hud { display: none; }
+.call { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-weight: 900; font-size: 64px; line-height: 1; color: #ffcf2e; -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-align: center; }
+.call.beat { animation: plop .4s cubic-bezier(.2, 1.8, .4, 1); }
+#duel { display: flex; flex-direction: column; height: 100dvh; max-width: 620px; margin: auto; padding: calc(env(safe-area-inset-top) + 4px) 0 calc(env(safe-area-inset-bottom) + 4px); touch-action: none; }
+.half { position: relative; flex: 1; min-height: 0; background: #7cc9ff; } .far { rotate: 180deg; background: #ff9fd4; }
+.half .call { font-size: 52px; }
+.mid { display: flex; align-items: center; justify-content: space-between; padding: 0 22px; height: 58px; flex: none; background: var(--ink); color: #fff; }
+.mid b { font-size: 32px; font-weight: 900; font-variant-numeric: tabular-nums; color: #7cc9ff; } #won-far { color: #ff9fd4; rotate: 180deg; } .mid .round { color: var(--ink); box-shadow: none; }
+.code { text-align: center; font-size: 46px !important; font-weight: 900; letter-spacing: .16em; color: var(--ink) !important; margin-top: 16px !important; }
+input.code { width: 100%; height: 76px; border: 3px solid var(--ink); border-radius: 24px; background: #fff; font-family: inherit; text-transform: uppercase; padding: 0; }
+.tallyup b { font-size: 44px; color: var(--ink); } .jb.big small { font-weight: 700; }
 
 /* Sheets */
 dialog { width: min(100%, 480px); max-width: none; max-height: 92dvh; margin: auto auto 0; border: 3px solid var(--ink); border-bottom: 0; border-radius: 36px 36px 0 0; background: var(--cream); color: var(--ink); padding: 26px 20px calc(env(safe-area-inset-bottom) + 24px); overflow: auto; }
@@ -104,5 +124,5 @@ input[type=range] { width: 130px; height: 40px; accent-color: #ff3f58; }
 #toasts { position: fixed; inset: calc(env(safe-area-inset-top) + 66px) 14px auto; display: grid; justify-items: center; pointer-events: none; z-index: 5; }
 .toast { background: var(--ink); color: #fff; border-radius: 24px; padding: 12px 20px; max-width: 400px; text-align: center; animation: drop .5s cubic-bezier(.2, 1.7, .4, 1); transition: opacity .3s; } .toast.bye { opacity: 0; } @keyframes drop { from { transform: translateY(-40px) scale(.7); opacity: 0; } }
 .haptic { position: fixed; left: -99px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-@media (max-height: 700px) { #stage { max-width: 300px; margin-bottom: 8px; } .big { min-height: 72px; } .tile { min-height: 62px; } #logo { font-size: clamp(48px, 15vw, 72px); } }
+@media (max-height: 700px) { #stage { max-width: 190px; margin-bottom: 6px; } .tiles { gap: 11px; margin-top: 14px; } .big { min-height: 72px; } .tile { min-height: 62px; } #logo { font-size: clamp(48px, 15vw, 72px); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }

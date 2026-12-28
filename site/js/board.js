@@ -1,5 +1,5 @@
 // Draws a puzzle on canvas and turns drags and arrow keys into moves.
-import { SIDES, blockedGrid, fits, gateFrom, isAnchored, isOpen, reach } from './engine.js';
+import { ANY, SIDES, blockedGrid, fits, gateFrom, isAnchored, isOpen, reach } from './engine.js';
 import { FLAVORS, Jelly, TRAYS } from './jelly.js';
 import { save } from './store.js';
 
@@ -153,19 +153,23 @@ export class Board {
     this.leaving.push({ i, gate, side, from, t: 0, far: gap * U + 30, span: calm() ? 0.22 : 0.4 });
   }
 
+  /** Stops play, putting back anything still in hand. */
+  freeze() { this.drag = null; this.locked = true; this.sync(this.state); }
+
   hint(move) {
     this.clearHint();
     this.hinted = move.i;
     const r = this.level.rafts[move.i];
     if (move.to !== 'out') this.ghost = new Jelly({ cells: r.cells, c: r.c, x: move.to.x * U, y: move.to.y * U });
-    else this.hintGate = r.c;
+    else this.hintGate = reach(this.level, this.state, move.i).gate;
   }
   clearHint() { this.hinted = -1; this.ghost = null; this.hintGate = -1; }
 
   /* ---- Input ---- */
   point(e) {
     const b = this.canvas.getBoundingClientRect(), s = (this.level.w * U + 2 * M) / b.width;
-    return [(e.clientX - b.left) * s - M, (e.clientY - b.top) * s - M];
+    // A flipped board is drawn upside down for the player across the table.
+    return this.flip ? [(b.right - e.clientX) * s - M, (b.bottom - e.clientY) * s - M] : [(e.clientX - b.left) * s - M, (e.clientY - b.top) * s - M];
   }
   at(x, y) {
     let best = -1, near = 0.22 * U;
@@ -189,7 +193,7 @@ export class Board {
     try { this.host.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     this.drag = { i, id: e.pointerId, sx: x, sy: y, from: p, x: p.x, y: p.y, cell: `${p.x},${p.y}`, grid: blockedGrid(this.level, this.state, i), hit: false };
     j.follow = 60;
-    j.poke(x, y, 620);
+    j.poke(x, y, 440);
     this.clearHint();
     this.hooks.onPick(i);
   }
@@ -246,7 +250,7 @@ export class Board {
     if (hard > 0.3 && !d.hit) {
       d.hit = true;
       const hx = j.px + j.cx + Math.sign(px) * (Math.abs(px) > Math.abs(py) ? j.rad : 0), hy = j.py + j.cy + Math.sign(py) * (Math.abs(py) >= Math.abs(px) ? j.rad : 0);
-      this.jellies.forEach((o, n) => { if (n !== d.i && !o.hidden && Math.hypot(o.px + o.cx - hx, o.py + o.cy - hy) < o.rad + U * .7) o.poke(hx, hy, 520); });
+      this.jellies.forEach((o, n) => { if (n !== d.i && !o.hidden && Math.hypot(o.px + o.cx - hx, o.py + o.cy - hy) < o.rad + U * .7) o.poke(hx, hy, 360); });
       this.hooks.onBump();
     } else if (hard < 0.12) d.hit = false;
     if (`${cx},${cy}` !== d.cell) { d.cell = `${cx},${cy}`; this.hooks.onStep(); }
@@ -317,13 +321,13 @@ export class Board {
   }
 
   gulp(l) {
-    const g = this.level.gates[l.gate], F = FLAVORS[g.c], [dx, dy] = SIDES[l.side], mid = (g.at + g.len / 2) * U;
+    const g = this.level.gates[l.gate], F = FLAVORS[this.jellies[l.i].c], [dx, dy] = SIDES[l.side], mid = (g.at + g.len / 2) * U;
     this.jellies[l.i].hidden = true;
     this.jellies[l.i].squeeze = 0;
     this.gates[l.gate].v = 15;
     const x = dx ? (dx > 0 ? this.level.w * U + 26 : -26) : mid, y = dy ? (dy > 0 ? this.level.h * U + 26 : -26) : mid;
     this.splash(x, y, [F.fill, F.light, F.fill], 20, 520);
-    for (const j of this.jellies) if (!j.hidden && !j.frozen) j.poke(x, y, 260);
+    for (const j of this.jellies) if (!j.hidden && !j.frozen) j.poke(x, y, 190);
     this.hooks.onGone(l.i);
   }
 
@@ -394,6 +398,12 @@ export class Board {
     c.fillStyle = '#0c4a70'; c.font = `900 27px ${getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(j.count, x, y + 2);
   }
 
+  rainbow(c, hw) {
+    const f = c.createLinearGradient(-hw, 0, hw, 0);
+    [0, 1, 4, 2, 3, 5].forEach((n, k) => { f.addColorStop(k / 6, FLAVORS[n].fill); f.addColorStop((k + 1) / 6, FLAVORS[n].fill); });
+    return f;
+  }
+
   drawGate(c, g, s, W, H, t) {
     const F = FLAVORS[g.c], L = g.len * U, a = g.at * U, shut = s.shut;
     const [x, y, rot, spin] = { L: [0, a, Math.PI / 2, -Math.PI / 2], T: [a + L, 0, Math.PI, Math.PI], R: [W, a + L, -Math.PI / 2, Math.PI / 2], B: [a, H, 0, 0] }[g.side];
@@ -402,12 +412,14 @@ export class Board {
     c.translate(L / 2, 26); c.scale(1 + s.b * 0.3 - shut * 0.02, 1 - s.b * 0.5 - shut * 0.1);
     const hw = L / 2 - 4;
     round(c, -hw, -26, hw * 2, 52, 22); c.fillStyle = F.deep; c.fill();
-    round(c, -hw, -28, hw * 2, 46, 20); c.fillStyle = F.fill; c.fill();
-    if (this.hintGate === g.c && shut < 0.5) { c.fillStyle = `rgb(255 255 255 / ${0.25 + Math.sin(t * 7) * 0.2})`; c.fill(); }
+    round(c, -hw, -28, hw * 2, 46, 20); c.fillStyle = g.c === ANY ? this.rainbow(c, hw) : F.fill; c.fill();
+    if (this.gates[this.hintGate] === s && shut < 0.5) { c.fillStyle = `rgb(255 255 255 / ${0.25 + Math.sin(t * 7) * 0.2})`; c.fill(); }
     c.lineCap = 'round'; c.lineWidth = 6; c.strokeStyle = 'rgb(255 255 255 / .65)';
     c.beginPath(); c.moveTo(-hw + 18, -19); c.lineTo(hw - 18, -19); c.stroke();
     c.globalAlpha = 1 - shut * 0.45;
-    c.save(); c.translate(0, 0); c.rotate(spin); c.scale(0.92, 0.92); c.fillStyle = F.ink; c.fill(F.mark, 'evenodd'); c.restore();
+    c.save(); c.rotate(spin); c.scale(0.92, 0.92);
+    if (g.c === ANY) { c.beginPath(); c.arc(0, 0, 27, 0, 7); c.fillStyle = F.fill; c.fill(); }
+    c.fillStyle = F.ink; c.fill(F.mark, 'evenodd'); c.restore();
     c.strokeStyle = F.ink; c.lineWidth = 7; c.lineJoin = 'round';
     const bob = calm() ? 0 : Math.sin(t * 4) * 2.5;
     if (L > U && shut < 0.5) for (const q of [-1, 1]) { const m = q * Math.min(hw - 40, 58); c.beginPath(); c.moveTo(m - 11, -5 + bob); c.lineTo(m, 6 + bob); c.lineTo(m + 11, -5 + bob); c.stroke(); }

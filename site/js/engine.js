@@ -2,9 +2,11 @@
 //
 // Level: { w, h, rocks:[[x,y]], rafts:[{c, cells:[[x,y]], x, y, axis?, anchor?}],
 //          gates:[{side:'L'|'R'|'T'|'B', at, len, c, tide?:0|1}], par }
+// A gate with c = ANY (rainbow) takes every colour.
 // State: { pos:[{x,y}|null], gone }   null = departed
 
 export const SIDES = { L: [-1, 0], R: [1, 0], T: [0, -1], B: [0, 1] };
+export const ANY = 7;
 const DIRS = Object.values(SIDES);
 
 export const start = level => ({ pos: level.rafts.map(r => ({ x: r.x, y: r.y })), gone: 0 });
@@ -38,7 +40,7 @@ export function gateFrom(level, state, grid, i, x, y, onlySide) {
   const raft = level.rafts[i];
   for (let k = 0; k < level.gates.length; k++) {
     const g = level.gates[k];
-    if (g.c !== raft.c || !isOpen(g, state) || (onlySide && g.side !== onlySide)) continue;
+    if ((g.c !== raft.c && g.c !== ANY) || !isOpen(g, state) || (onlySide && g.side !== onlySide)) continue;
     const horizontal = g.side === 'L' || g.side === 'R';
     if (raft.axis && raft.axis !== (horizontal ? 'h' : 'v')) continue;
     const [dx, dy] = SIDES[g.side];

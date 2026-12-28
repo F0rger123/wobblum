@@ -5,6 +5,7 @@ import { Stage } from './stage.js';
 import { FLAVORS, Jelly, TOPPINGS, TRAYS } from './jelly.js';
 import { buzz, sound } from './feel.js';
 import { GIFTS, TOTAL, claimGift, dayKey, dayNumber, giftReady, persist, save, streak } from './store.js';
+import { setupRace } from './race.js';
 import { canRemind, isInstalled, isIOS, keepFresh, setReminders } from './updates.js';
 
 const $ = id => document.getElementById(id);
@@ -20,6 +21,11 @@ const WORLDS = [
   ['Midnight Skewers', 'Sticks, and mouths that nap.'],
   ['The Big Set', 'Bigger trays, tighter corners.'],
   ['Grand Wobble', 'Everything at once.'],
+  ['Rainbow Mouth', 'One mouth that eats every color.'],
+  ['Fruit Salad', 'Rainbow mouths and skewers.'],
+  ['Frosted Rainbow', 'Rainbow mouths and ice.'],
+  ['Moonbow', 'Rainbow mouths that nap.'],
+  ['Wobble Royale', 'The lot, on the biggest trays.'],
 ];
 const LESSONS = {
   0: 'Drag a jelly to the mouth of the same color, then keep pulling to feed it.',
@@ -27,6 +33,7 @@ const LESSONS = {
   20: 'A jelly on a stick only slides along its stick.',
   40: 'Frozen jellies stay put until the number on the ice reaches zero. Every slurp takes one off.',
   60: 'Every slurp flips day and night. Sun mouths eat by day, moon mouths eat by night.',
+  200: 'The rainbow mouth with a star eats any color. Jellies with no mouth of their own must go there.',
 };
 const nameOf = n => `${WORLDS[Math.floor(n / PER)][0]} ${n % PER + 1}`;
 const icon = id => `<svg><use href="#i-${id}"/></svg>`;
@@ -91,7 +98,7 @@ function purse(from) {
 /* ---- Screens ---- */
 let game = null;
 function screen(id) {
-  for (const s of ['home', 'map', 'game']) $(s).hidden = s !== id;
+  for (const s of ['home', 'map', 'game', 'duel']) $(s).hidden = s !== id;
   if (id === 'home') stage.start(); else stage.stop();
   if (id !== 'game') { game = null; board.stop(); document.documentElement.classList.remove('night'); }
   scrollTo(0, 0);
@@ -111,7 +118,7 @@ function home() {
   const next = nextLevel(), c = save.current;
   const mid = c && c.moves > 0 && (c.id.kind === 'level' || c.id.day === dayKey());
   $('play').innerHTML = mid ? `Continue<small>${c.id.kind === 'daily' ? "Today's tray" : nameOf(c.id.n)}</small>`
-    : `Play<small>${next === null ? 'All 200 cleared' : nameOf(next)}</small>`;
+    : `Play<small>${next === null ? `All ${TOTAL} cleared` : nameOf(next)}</small>`;
   $('play').onclick = () => (mid ? open(c.id, c) : open({ kind: 'level', n: next ?? TOTAL - 1 }));
   const did = save.daily[dayKey()], s = streak();
   $('daily').innerHTML = `${icon('cal')}<span>Daily<small>${s > 1 ? `${s}-day streak` : did ? 'Done today' : 'New today'}</small></span>${did ? '' : '<b class="dot">!</b>'}`;
@@ -173,7 +180,9 @@ function open(id, resume) {
   game = resume && resume.print === print ? { ...resume, level } : { id, level, print, state: start(level), moves: 0, past: [], last: null };
   game.from = from || 'home';
   if (id.kind === 'level') world = Math.floor(id.n / PER);
-  $('title').textContent = id.kind === 'daily' ? "Today's tray" : nameOf(id.n);
+  $('title').textContent = id.kind === 'daily' ? "Today's tray" : id.title || nameOf(id.n);
+  $('hint').hidden = id.kind === 'race';
+  $('game').classList.toggle('racing', id.kind === 'race');
   const tip = id.kind === 'level' && LESSONS[id.n];
   $('lesson').hidden = !tip;
   $('lesson').textContent = tip || '';
@@ -191,6 +200,7 @@ function tide(night) {
   $('tide').innerHTML = night ? '<svg viewBox="-16 -16 32 32"><path d="M4-12A12 12 0 1 0 12 5 10 10 0 0 1 4-12Z"/></svg>Night' : '<svg viewBox="-16 -16 32 32"><path d="M8 0A8 8 0 1 1-8 0 8 8 0 1 1 8 0ZM-2-15H2V-11H-2ZM-2 11H2V15H-2ZM-15-2H-11V2H-15ZM11-2H15V2H11Z"/></svg>Day';
 }
 function keep() {
+  if (game.id.kind === 'race') return;
   const { level, ...rest } = game;
   save.current = rest;
   save.lastPlayed = Date.now();
@@ -200,6 +210,7 @@ function status() {
   const { level, state, moves } = game, left = level.rafts.length - state.gone;
   $('tally').innerHTML = `<b>${moves}</b> ${moves === 1 ? 'move' : 'moves'}, best is ${level.par}`;
   $('left').innerHTML = `<b>${left}</b> to go`;
+  if (game.id.kind === 'race') race.progress(state.gone);
   $('undo').disabled = $('reset').disabled = !game.past.length;
 }
 
@@ -231,6 +242,7 @@ async function stranded() {
 
 function win() {
   board.locked = true;
+  if (game.id.kind === 'race') { race.cleared(); return; }
   const { id, level, moves } = game, lit = starsFor(moves, level.par), before = save.sprinkles;
   let earned = 0, chest = false, best = false;
   if (id.kind === 'daily') {
@@ -271,7 +283,7 @@ function win() {
   }, 1350);
 }
 
-$('quit').onclick = () => { if (game?.from === 'map') { screen('map'); map(world); } else home(); };
+$('quit').onclick = () => { if (game?.id.kind === 'race') { race.leave(); return; } if (game?.from === 'map') { screen('map'); map(world); } else home(); };
 $('undo').onclick = () => {
   if (board.locked || board.drag || !game.past.length) return;
   Object.assign(game, game.past.pop());
@@ -292,6 +304,8 @@ $('hint').onclick = async () => {
   else if (r.status === 'impossible') toast('No way out from here. Undo a few moves.');
   else toast('Too tangled to see an answer. Feed any jelly and ask again.');
 };
+
+const race = setupRace({ show, sheet, toast, home, screen, board, wobble, openTray: (n, title) => open({ kind: 'race', n, title }) });
 
 /* ---- Daily gift ---- */
 function gifts() {
@@ -386,6 +400,8 @@ function route(url) {
   const q = new URL(url || './', location.href).searchParams;
   if (q.has('daily')) open({ kind: 'daily', day: dayKey() });
   else if (q.has('next')) open({ kind: 'level', n: nextLevel() ?? TOTAL - 1 });
+  else if (q.has('beat')) race.dared(q.get('beat'));
+  else if (q.has('race')) race.invited(q.get('race'));
   else if (q.has('gift')) { home(); gifts(); }
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) route(e.data.open); });

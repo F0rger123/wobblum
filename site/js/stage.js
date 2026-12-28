@@ -21,7 +21,7 @@ export class Stage {
       const j = this.jellies.slice().reverse().find(q => x > q.px - 8 && y > q.py - 8 && x < q.px + q.box[2] + 8 && y < q.py + q.box[3] + 8);
       if (!j) return;
       try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-      j.poke(x, y, 900); j.grab(x, y);
+      j.poke(x, y, 700); j.grab(x, y);
       this.held = { j, x, y, far: 0 };
       onPoke(this.jellies.indexOf(j));
     });
@@ -64,7 +64,7 @@ export class Stage {
         const q = h.t / 0.62, air = q > 0.25 ? Math.sin(Math.min(1, (q - 0.25) / 0.75) * Math.PI) : 0;
         j.squeeze = q < 0.25 ? 0.16 * Math.sin(q * 4 * Math.PI / 2) : -0.1 * air;
         j.to(this.home[i][0], this.home[i][1] - air * 34 + (q < 0.25 ? 6 * q * 4 : 0));
-        if (q >= 1) { h.t = -1; j.squeeze = 0; j.av += 5.5; j.to(...this.home[i]); j.asleep = false; }
+        if (q >= 1) { h.t = -1; j.squeeze = 0; j.av += 4; j.to(...this.home[i]); j.asleep = false; }
       }
       j.step(dt, quiet);
     });

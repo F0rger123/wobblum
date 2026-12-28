@@ -5,3 +5,10 @@ CREATE TABLE IF NOT EXISTS subs (
   sent TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS subs_hour ON subs (hour, sent);
+CREATE TABLE IF NOT EXISTS mail (
+  id INTEGER PRIMARY KEY,
+  box TEXT NOT NULL,
+  body TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mail_box ON mail (box, at);

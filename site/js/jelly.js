@@ -11,6 +11,8 @@ export const FLAVORS = [
   { name: 'lime', fill: '#6fd63a', light: '#c8f79a', deep: '#2f930f', ink: '#113f02', mark: P('M0-20 20 16H-20Z') },
   { name: 'bubblegum', fill: '#ff7cc8', light: '#ffc9ea', deep: '#d03593', ink: '#5e0a3d', mark: P('M-19-10-10-19 0-9 10-19 19-10 9 0 19 10 10 19 0 9-10 19-19 10-9 0Z') },
   { name: 'coconut', fill: '#f5ecff', light: '#ffffff', deep: '#b9a5d6', ink: '#43305f', mark: P('M-18-18H18V18H-18ZM-8-8V8H8V-8Z') },
+  // Only ever a mouth: the one that eats everything.
+  { name: 'rainbow', fill: '#fff6dc', light: '#ffffff', deep: '#8a5fd6', ink: '#2b1a3d', mark: P('M0-23 6.5-8 22-7 10 3 14 19 0 10-14 19-10 3-22-7-6.5-8Z') },
 ];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -127,13 +129,13 @@ export class Jelly {
     this.px = nx; this.py = ny;
     if (this.frozen) { this.rest.forEach((p, i) => { this.X[i] = nx + p[0]; this.Y[i] = ny + p[1]; }); return; }
 
-    const U = this.U, fast = calm ? 0.25 : 1, damp = calm ? 0.8 : 0.13;
+    const U = this.U, fast = calm ? 0.25 : 1, damp = calm ? 0.8 : 0.2;
     const sx = this.vx / U, sy = this.vy / U, speed = Math.hypot(sx, sy);
-    const wantA = clamp((Math.abs(sx) - Math.abs(sy)) * 0.017 * fast, -0.2, 0.2) - 0.17 * Math.abs(this.pressX) + 0.17 * Math.abs(this.pressY) + (this.squeeze || 0);
-    const wantS = clamp((sx + sy) * -0.008 * fast, -0.12, 0.12);
+    const wantA = clamp((Math.abs(sx) - Math.abs(sy)) * 0.012 * fast, -0.14, 0.14) - 0.12 * Math.abs(this.pressX) + 0.12 * Math.abs(this.pressY) + (this.squeeze || 0);
+    const wantS = clamp((sx + sy) * -0.0055 * fast, -0.08, 0.08);
     const w = 21;
-    this.av += (w * w * (wantA - this.a) - 2 * damp * w * this.av) * dt; this.a = clamp(this.a + this.av * dt, -0.42, 0.42);
-    this.sv += (w * w * 0.8 * (wantS - this.sh) - 2 * damp * w * this.sv) * dt; this.sh = clamp(this.sh + this.sv * dt, -0.3, 0.3);
+    this.av += (w * w * (wantA - this.a) - 2 * damp * w * this.av) * dt; this.a = clamp(this.a + this.av * dt, -0.3, 0.3);
+    this.sv += (w * w * 0.8 * (wantS - this.sh) - 2 * damp * w * this.sv) * dt; this.sh = clamp(this.sh + this.sv * dt, -0.2, 0.2);
 
     const ax = 1 + this.a, ay = 1 - this.a * 0.85, n = this.n, { X, Y, VX, VY, DX, DY } = this;
     const ox = this.px + this.cx + this.pressX * U * 0.07, oy = this.py + this.cy + this.pressY * U * 0.07;
@@ -144,13 +146,13 @@ export class Jelly {
       DX[i] = X[i] - gx; DY[i] = Y[i] - gy;
     }
     // Leading edge is stiff, trailing edge drags: that is what makes it read as jelly.
-    const c = calm ? 26 : 5.4, link = 1500, hx = speed ? sx / speed : 0, hy = speed ? sy / speed : 0, bias = Math.min(1, speed / 5) * 0.6;
-    const cap = U * (this.pinch ? 0.9 : 0.24);
+    const c = calm ? 26 : 7.5, link = 1500, hx = speed ? sx / speed : 0, hy = speed ? sy / speed : 0, bias = Math.min(1, speed / 5) * 0.6;
+    const cap = U * (this.pinch ? 0.75 : 0.17);
     let energy = Math.abs(this.av) + Math.abs(this.sv) + speed * 0.1;
     for (let i = 0; i < n; i++) {
       const a = (i + n - 1) % n, b = (i + 1) % n;
       const front = ((this.rest[i][0] - this.cx) * hx + (this.rest[i][1] - this.cy) * hy) / this.rad;
-      const k = 430 * (1 + bias * front);
+      const k = 560 * (1 + bias * front);
       VX[i] += (-k * DX[i] + link * ((DX[a] + DX[b]) / 2 - DX[i]) - c * VX[i]) * dt;
       VY[i] += (-k * DY[i] + link * ((DY[a] + DY[b]) / 2 - DY[i]) - c * VY[i]) * dt;
       const gx = X[i] - DX[i], gy = Y[i] - DY[i];
@@ -264,6 +266,12 @@ export const TOPPINGS = {
   party: { name: 'Party hat', price: 220, draw: c => { shape(c, 'M-20 6 0-40 20 6Q0 14-20 6Z', '#35c4ff'); shape(c, 'M-14-8 10-18M-18 2 15-7', 'transparent', '#fff', 5); shape(c, 'M8-42A8 8 0 1 1-8-42 8 8 0 1 1 8-42Z', '#ffd23f'); } },
   shades: { name: 'Shades', price: 300, draw: c => { shape(c, 'M-34 14H34L30 32Q18 40 6 30L2 22H-2L-6 30Q-18 40-30 32Z', '#2b1a3d', '#2b1a3d', 3); shape(c, 'M-26 18-18 18-26 28ZM10 18 18 18 10 28Z', '#8a78a8', null); } },
   chef: { name: 'Chef hat', price: 400, draw: c => { shape(c, 'M-20 6V-10Q-36-14-28-28-18-40-8-32 2-46 14-33 32-36 30-20 28-10 20-10V6Z', '#fff'); shape(c, 'M-20-2H20', 'transparent', '#c9bad9', 3); } },
+  bunny: { name: 'Bunny ears', price: 450, draw: c => { shape(c, 'M-6 4Q-28-14-24-40-20-52-11-40-3-24-2 4ZM6 4Q28-14 24-40 20-52 11-40 3-24 2 4Z', '#fff'); shape(c, 'M-10-8Q-20-20-18-36M10-8Q20-20 18-36', 'transparent', '#ffa3cf', 5); } },
+  halo: { name: 'Halo', price: 500, draw: c => { shape(c, 'M26-22A26 9 0 1 1-26-22 26 9 0 1 1 26-22Z', 'transparent', '#2b1a3d', 11); shape(c, 'M26-22A26 9 0 1 1-26-22 26 9 0 1 1 26-22Z', 'transparent', '#ffdf5e', 6); } },
+  pirate: { name: 'Pirate hat', price: 600, draw: c => { shape(c, 'M-38 4Q-30-12-20-14-14-40 0-40 14-40 20-14 30-12 38 4 0-10-38 4Z', '#3a3a4a'); shape(c, 'M6-24A6 6 0 1 1-6-24 6 6 0 1 1 6-24Z', '#fff', null); shape(c, 'M-10-12 10-18M-10-18 10-12', 'transparent', '#fff', 3.5); } },
+  phones: { name: 'Headphones', price: 700, draw: c => { shape(c, 'M-34 24Q-38-14 0-15 38-14 34 24', 'transparent', '#2b1a3d', 8); shape(c, 'M-42 14H-29V36H-42ZM29 14H42V36H29Z', '#ff3f58'); } },
+  propeller: { name: 'Propeller cap', price: 800, draw: c => { shape(c, 'M-24 5Q-24-22 0-22 24-22 24 5Q0 11-24 5Z', '#ffd23f'); shape(c, 'M-8 7Q-10-14 0-22 10-14 8 7Z', '#ff3f58'); shape(c, 'M0-22V-32', 'transparent', '#2b1a3d', 4); shape(c, 'M0-32Q-16-42-28-32-14-26 0-32 16-42 28-32 14-26 0-32Z', '#35c4ff', '#2b1a3d', 3); } },
+  unicorn: { name: 'Unicorn horn', price: 1000, draw: c => { shape(c, 'M-11 3 2-46 13 3Q1 9-11 3Z', '#ffe9fb'); shape(c, 'M-8-6 11-13M-5-18 7-25', 'transparent', '#c986ff', 4); shape(c, 'M-30 8Q-28-10-13-8-14 4-30 8Z', '#8fe3ff'); } },
   crown: { name: 'Crown', price: 0, gift: true, draw: c => { shape(c, 'M-26 6-30-24-13-10 0-32 13-10 30-24 26 6Z', '#ffcf2e'); shape(c, 'M5-6A5 5 0 1 1-5-6 5 5 0 1 1 5-6Z', '#ff3f58', '#2b1a3d', 2.5); } },
 };
 export const TRAYS = {
@@ -272,4 +280,7 @@ export const TRAYS = {
   lagoon: { name: 'Lagoon', price: 150, rim: '#0f7f8c', rim2: '#2bacb5', bed: '#06343f', dip: '#0d4753' },
   licorice: { name: 'Licorice', price: 250, rim: '#3d3d4c', rim2: '#5e5e72', bed: '#15151d', dip: '#22222d' },
   rose: { name: 'Rose', price: 350, rim: '#b93b6c', rim2: '#e0668f', bed: '#4a0f2b', dip: '#61193b' },
+  mint: { name: 'Mint', price: 450, rim: '#3aa57a', rim2: '#6fd0a5', bed: '#0d3b2c', dip: '#154d3b' },
+  midnight: { name: 'Midnight', price: 550, rim: '#2f3f9e', rim2: '#5a6ce0', bed: '#0e1440', dip: '#182054' },
+  gold: { name: 'Gold', price: 1200, rim: '#d99a00', rim2: '#ffe07a', bed: '#3d2600', dip: '#523500' },
 };

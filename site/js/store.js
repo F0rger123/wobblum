@@ -3,10 +3,10 @@ import { dayKey } from './day.js';
 export { dayKey };
 
 const KEY = 'wobblum';
-export const TOTAL = 200;
+export const TOTAL = 300;
 const fresh = {
   best: {}, daily: {}, volume: 0.8, haptics: true, calm: false, push: false, current: null, lastPlayed: 0, version: '',
-  sprinkles: 0, toppings: [], topping: '', trays: ['plum'], tray: 'plum', gift: { count: 0, last: '' }, chests: [],
+  sprinkles: 0, toppings: [], topping: '', trays: ['plum'], tray: 'plum', gift: { count: 0, last: '' }, chests: [], racesWon: 0,
 };
 let data = {};
 try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first run or blocked storage */ }

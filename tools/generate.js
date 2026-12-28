@@ -1,8 +1,8 @@
-// Builds site/js/levels.js. Every level kept here has been solved, and par is the fewest moves.
+// Adds missing worlds to site/js/levels.js. Worlds already shipped are kept as they are. Every level kept here has been solved, and par is the fewest moves.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { solve } from '../site/js/engine.js';
+import { ANY, solve } from '../site/js/engine.js';
 
 function rng(seed) {
   return () => {
@@ -42,8 +42,10 @@ function candidate(r, t) {
   }
   if (rafts.length < target) return null;
   const gates = [], edge = new Set();
-  for (const c of colours) {
-    const mine = rafts.filter(f => f.c === c);
+  // Some colours lose their own mouth and share one rainbow mouth.
+  const shared = t.rainbow ? colours.slice(0, int(...t.rainbow)) : [];
+  for (const c of t.rainbow ? [ANY, ...colours.filter(k => !shared.includes(k))] : colours) {
+    const mine = rafts.filter(f => (c === ANY ? shared.includes(f.c) : f.c === c));
     if (!mine.length) continue;
     let placed = false;
     for (let tries = 0; tries < 30 && !placed; tries++) {
@@ -84,7 +86,13 @@ const TIERS = [
   { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 10], colours: [4, 6], rocks: [0, 3], rails: 0.15, anchors: 0.15, extra: [3, 16] },
   { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 6], rocks: [0, 3], rails: 0.2, anchors: 0.2, tide: 0.45, extra: [1, 16] },
   { ...none, want: 60, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 5], rocks: [0, 2], rails: 0.15, anchors: 0.12, tide: 0.3, loose: true, extra: [1, 12] },
+  { ...none, want: 20, size: [[5, 5], [5, 6]], rafts: [5, 8], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], extra: [1, 14] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], rails: 0.2, extra: [2, 15] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], anchors: 0.25, extra: [2, 15] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 6], rocks: [0, 2], rainbow: [2, 2], tide: 0.5, extra: [1, 15] },
+  { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 7], rocks: [0, 3], rainbow: [2, 3], rails: 0.18, anchors: 0.18, tide: 0.4, extra: [1, 18] },
 ];
+const DAILY_TIER = 10;
 
 /** Runs in a worker: generate and solve random boards until time is up. */
 function harvest({ tier, seed, seconds }) {
@@ -123,16 +131,20 @@ if (!isMainThread) {
   parentPort.postMessage(harvest(workerData));
 } else {
   // Boards found so far are kept in tools/.pool.json, so running again adds to them.
-  const store = new URL('./.pool.json', import.meta.url);
-  const pools = existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : TIERS.map(() => []);
+  const store = new URL('./.pool.json', import.meta.url), file = new URL('../site/js/levels.js', import.meta.url);
+  const pools = existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : [];
+  TIERS.forEach((_, n) => { pools[n] ||= []; });
+  const old = existsSync(file) ? await import(file) : { CAMPAIGN: [], DAILY: [] };
+  const worldOf = n => (n > DAILY_TIER ? n - 1 : n);
+  const todo = TIERS.map((_, n) => n).filter(n => (n === DAILY_TIER ? !old.DAILY.length : old.CAMPAIGN.length < (worldOf(n) + 1) * 20));
   const end = Date.now() + Number(process.argv[2] || 45) * 1000, busy = TIERS.map(() => 0);
   let seed = Date.now() % 1e9;
   const lane = async () => {
     while (Date.now() < end) {
       // Work on whichever world is furthest from having twice the boards it needs.
-      const need = TIERS.map((t, n) => (pools[n].length + busy[n] * 2) / (t.want * 2));
-      const tier = need.indexOf(Math.min(...need));
-      if (pools.every((p, n) => p.length >= TIERS[n].want * 2)) return;
+      const need = n => (pools[n].length + busy[n] * 2) / (TIERS[n].want * 2);
+      if (todo.every(n => pools[n].length >= TIERS[n].want * 2)) return;
+      const tier = todo.reduce((a, b) => (need(b) < need(a) ? b : a));
       busy[tier]++;
       const found = await new Promise((ok, bad) =>
         new Worker(new URL(import.meta.url), { workerData: { tier, seconds: 5, seed: seed++ } }).once('message', ok).once('error', bad));
@@ -143,11 +155,14 @@ if (!isMainThread) {
   await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() * 0.6)) }, lane));
   writeFileSync(store, JSON.stringify(pools));
   console.log('found', pools.map((p, n) => `${p.length}/${TIERS[n].want}`).join(' '));
-  const sets = TIERS.map((t, n) => pick(pools[n], t.want, `set ${n + 1}`));
-  const daily = sets.pop();
-  // Step through the dailies so easy and hard days alternate.
-  const mixed = daily.map((_, k) => daily[(k * 23) % daily.length]);
+  const campaign = [...old.CAMPAIGN];
+  let daily = old.DAILY;
+  for (const n of todo) {
+    const set = pick(pools[n], TIERS[n].want, `set ${n + 1}`);
+    // Step through the dailies so easy and hard days alternate.
+    if (n === DAILY_TIER) daily = set.map((_, k) => set[(k * 23) % set.length]);
+    else campaign.push(...set);
+  }
   const lines = a => '[\n' + a.map(l => JSON.stringify(l)).join(',\n') + '\n]';
-  writeFileSync(new URL('../site/js/levels.js', import.meta.url),
-    `// Generated by tools/generate.js. Do not edit by hand.\nexport const CAMPAIGN = ${lines(sets.flat())};\nexport const DAILY = ${lines(mixed)};\n`);
+  writeFileSync(file, `// Generated by tools/generate.js. Do not edit by hand.\nexport const CAMPAIGN = ${lines(campaign)};\nexport const DAILY = ${lines(daily)};\n`);
 }
