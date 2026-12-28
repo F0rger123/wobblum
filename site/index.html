@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wobblum</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A free jelly puzzle. Slide each wobbling jelly to the mouth that matches and watch it get slurped. No ads, no timer, works offline.">
+<meta name="theme-color" content="#ffc93c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Wobblum">
+<meta property="og:title" content="Wobblum">
+<meta property="og:description" content="Slide the jellies. Hear them slurp. Free, no ads, no timer.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h8m5 0h3M4 17h3m5 0h8"/><circle cx="14.5" cy="7" r="2.6"/><circle cx="9.5" cy="17" r="2.6"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 6M20 3v6h-6"/></symbol>
+<symbol id="i-hint" viewBox="0 0 24 24"><path d="M9 21h6M10 18v-3a6 6 0 1 1 4 0v3Z"/></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><path d="M4 11h16v9H4ZM3 7h18v4H3ZM12 7v13M12 7C9 7 7 6 7 4.5S10 2 12 7c2-5 5-4 5-2.5S15 7 12 7Z"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4ZM4 10.5h16M8 3v4M16 3v4M9 15.5l2 2 4-4"/></symbol>
+<symbol id="i-hat" viewBox="0 0 24 24"><path d="M5 19 12 4l7 15ZM8 13l6-3M6.5 17l10-4"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5ZM9 4v13.5M15 6.5V20"/></symbol>
+</defs></svg>
+
+<main id="home" class="screen">
+  <div class="top">
+    <span class="purse" aria-label="Sprinkles"><i></i><b data-purse>0</b></span>
+    <button class="round" id="open-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+  </div>
+  <h1 id="logo" aria-label="Wobblum"></h1>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <button id="play" class="jb cherry big"></button>
+  <div class="tiles">
+    <button class="jb mango tile" id="daily"></button>
+    <button class="jb lime tile" id="gift"></button>
+    <button class="jb blue tile" id="open-map"><svg><use href="#i-map"/></svg><span>Levels</span></button>
+    <button class="jb grape tile" id="open-style"><svg><use href="#i-hat"/></svg><span>Dress up</span></button>
+  </div>
+  <button id="install" class="link" hidden></button>
+</main>
+
+<main id="map" class="screen" hidden>
+  <div class="top">
+    <button class="round" data-home aria-label="Main menu"><svg><use href="#i-back"/></svg></button>
+    <h2>Levels</h2>
+    <span class="purse" aria-label="Stars"><em></em><b id="stars">0</b></span>
+  </div>
+  <div id="worlds"></div>
+  <section id="world"></section>
+</main>
+
+<main id="game" class="screen" hidden>
+  <div class="top">
+    <button class="round" id="quit" aria-label="Leave puzzle"><svg><use href="#i-back"/></svg></button>
+    <h2 id="title"></h2>
+    <span id="tide" class="purse" hidden></span>
+  </div>
+  <div class="hud"><p id="tally"></p><p id="left"></p></div>
+  <p id="lesson" hidden></p>
+  <div id="board"></div>
+  <footer class="tools">
+    <button class="jb cream" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
+    <button class="jb cream" id="reset"><svg><use href="#i-reset"/></svg>Restart</button>
+    <button class="jb mango" id="hint"><svg><use href="#i-hint"/></svg>Hint</button>
+  </footer>
+</main>
+
+<dialog id="sheet"></dialog>
+<div id="toasts" role="status"></div>
+<noscript>Wobblum needs JavaScript to run.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

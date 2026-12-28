@@ -1,0 +1,11 @@
+{
+  "name": "wobblum",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test",
+    "levels": "node tools/generate.js"
+  }
+}

@@ -1,0 +1,406 @@
+import { apply, isWon, lanterns as starsFor, start, tideOf } from './engine.js';
+import { CAMPAIGN, DAILY } from './levels.js';
+import { Board } from './board.js';
+import { Stage } from './stage.js';
+import { FLAVORS, Jelly, TOPPINGS, TRAYS } from './jelly.js';
+import { buzz, sound } from './feel.js';
+import { GIFTS, TOTAL, claimGift, dayKey, dayNumber, giftReady, persist, save, streak } from './store.js';
+import { canRemind, isInstalled, isIOS, keepFresh, setReminders } from './updates.js';
+
+const $ = id => document.getElementById(id);
+const PER = 20;
+const WORLDS = [
+  ['First Wobble', 'Slide, squish, slurp.'],
+  ['On a Stick', 'Skewered jellies slide one way only.'],
+  ['Deep Freeze', 'Ice melts once enough jellies are gone.'],
+  ['Sun and Moon', 'Mouths wake and doze after every slurp.'],
+  ['Full Tray', 'No tricks. Just a proper squeeze.'],
+  ['Ice Lollies', 'Sticks and ice together.'],
+  ['Cold Nights', 'Ice, and mouths that nap.'],
+  ['Midnight Skewers', 'Sticks, and mouths that nap.'],
+  ['The Big Set', 'Bigger trays, tighter corners.'],
+  ['Grand Wobble', 'Everything at once.'],
+];
+const LESSONS = {
+  0: 'Drag a jelly to the mouth of the same color, then keep pulling to feed it.',
+  1: 'One move is one jelly, however far it slides. Moving the same jelly again is free.',
+  20: 'A jelly on a stick only slides along its stick.',
+  40: 'Frozen jellies stay put until the number on the ice reaches zero. Every slurp takes one off.',
+  60: 'Every slurp flips day and night. Sun mouths eat by day, moon mouths eat by night.',
+};
+const nameOf = n => `${WORLDS[Math.floor(n / PER)][0]} ${n % PER + 1}`;
+const icon = id => `<svg><use href="#i-${id}"/></svg>`;
+const STAR = 'M12 2.5 14.9 8.8 21.7 9.6 16.7 14.3 18 21 12 17.7 6 21 7.3 14.3 2.3 9.6 9.1 8.8Z';
+const star = lit => `<svg class="star ${lit ? 'lit' : ''}" viewBox="0 0 24 24"><path d="${STAR}"/></svg>`;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/* ---- Wobble any element, as if it were set in gelatin ---- */
+const still = () => save.calm || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function wobble(node, power = 1, delay = 0) {
+  if (still()) return;
+  const frames = Array.from({ length: 15 }, (_, k) => {
+    const t = k / 14, s = Math.cos(t * 19) * Math.exp(-t * 4.2) * 0.2 * power;
+    return { transform: `scale(${1 + s}, ${1 - s}) skewX(${Math.sin(t * 15) * Math.exp(-t * 4) * 7 * power}deg)` };
+  });
+  frames.push({ transform: 'none' });
+  node.animate(frames, { duration: 720, delay });
+}
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.jb, .round, .node, .chip, .item');
+  if (b && !b.disabled) { wobble(b, b.classList.contains('big') ? 0.45 : 0.8); sound('ui'); buzz('ui'); }
+});
+
+/* ---- Toasts ---- */
+let lastToast = '';
+function toast(text) {
+  if (text === lastToast) return;
+  lastToast = text;
+  const n = document.createElement('div');
+  n.className = 'toast';
+  n.textContent = text;
+  $('toasts').replaceChildren(n);
+  setTimeout(() => { n.classList.add('bye'); if (lastToast === text) lastToast = ''; }, 2600);
+  setTimeout(() => n.remove(), 3000);
+}
+const hush = () => { $('toasts').replaceChildren(); lastToast = ''; };
+
+/* ---- Sheets. Markup here is fixed text and numbers, never outside input. ---- */
+const sheet = $('sheet');
+function show(html, wire = {}) {
+  sheet.innerHTML = html;
+  for (const id in wire) sheet.querySelector(`#${id}`)?.addEventListener('click', wire[id]);
+  hush();
+  if (!sheet.open) sheet.showModal();
+}
+sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.dataset.stay) sheet.close(); });
+sheet.addEventListener('close', () => { delete sheet.dataset.stay; if (!$('home').hidden) home(); });
+
+function purse(from) {
+  const nodes = document.querySelectorAll('[data-purse]'), to = save.sprinkles;
+  if (from === undefined || still()) { nodes.forEach(n => { n.textContent = to; }); return; }
+  const t0 = performance.now(); let shown = from, tick = 0;
+  const run = now => {
+    const q = Math.min(1, (now - t0) / 700), v = Math.round(from + (to - from) * q);
+    nodes.forEach(n => { n.textContent = v; });
+    if (v !== shown && now > tick) { shown = v; tick = now + 70; sound('coin', Math.floor(q * 6)); }
+    if (q < 1) requestAnimationFrame(run);
+  };
+  requestAnimationFrame(run);
+}
+
+/* ---- Screens ---- */
+let game = null;
+function screen(id) {
+  for (const s of ['home', 'map', 'game']) $(s).hidden = s !== id;
+  if (id === 'home') stage.start(); else stage.stop();
+  if (id !== 'game') { game = null; board.stop(); document.documentElement.classList.remove('night'); }
+  scrollTo(0, 0);
+  hush();
+}
+const nextLevel = () => { const n = CAMPAIGN.findIndex((_, k) => !save.best[k]); return n < 0 ? null : n; };
+
+/* ---- Main menu ---- */
+$('logo').innerHTML = [...'Wobblum'].map((ch, i) => `<span aria-hidden="true" style="--l:${FLAVORS[[0, 1, 2, 4, 3, 5, 1][i]].fill}">${ch}</span>`).join('');
+const jiggleLogo = from => [...$('logo').children].forEach((n, i) => wobble(n, 1.3, Math.abs(i - from) * 55));
+$('logo').addEventListener('pointerdown', e => { const i = [...$('logo').children].indexOf(e.target); jiggleLogo(i < 0 ? 3 : i); sound('bump'); buzz('bump'); });
+const stage = new Stage($('stage'), i => { sound('pick'); sound('tick', i); buzz('pick'); }, () => { sound('drop'); buzz('bump'); });
+
+function home() {
+  screen('home');
+  purse();
+  const next = nextLevel(), c = save.current;
+  const mid = c && c.moves > 0 && (c.id.kind === 'level' || c.id.day === dayKey());
+  $('play').innerHTML = mid ? `Continue<small>${c.id.kind === 'daily' ? "Today's tray" : nameOf(c.id.n)}</small>`
+    : `Play<small>${next === null ? 'All 200 cleared' : nameOf(next)}</small>`;
+  $('play').onclick = () => (mid ? open(c.id, c) : open({ kind: 'level', n: next ?? TOTAL - 1 }));
+  const did = save.daily[dayKey()], s = streak();
+  $('daily').innerHTML = `${icon('cal')}<span>Daily<small>${s > 1 ? `${s}-day streak` : did ? 'Done today' : 'New today'}</small></span>${did ? '' : '<b class="dot">!</b>'}`;
+  $('gift').innerHTML = `${icon('gift')}<span>Gift<small>${giftReady() ? 'Ready now' : 'Back tomorrow'}</small></span>${giftReady() ? '<b class="dot">!</b>' : ''}`;
+  $('install').hidden = isInstalled();
+  $('install').textContent = isIOS() ? 'Put Wobblum on your iPhone' : 'Install Wobblum as an app';
+}
+$('daily').onclick = () => open({ kind: 'daily', day: dayKey() });
+document.querySelectorAll('[data-home]').forEach(b => { b.onclick = home; });
+
+/* ---- Level map ---- */
+let world = 0;
+const SPOTS = Array.from({ length: PER }, (_, k) => { const r = Math.floor(k / 4), q = k % 4; const x = r % 2 ? 3 - q : q; return [50 + x * 100, 54 + r * 101 + (x % 2 ? 10 : -6)]; });
+const starsOf = n => (save.best[n] ? starsFor(save.best[n], CAMPAIGN[n].par) : 0);
+function map(w = world) {
+  world = w;
+  if ($('map').hidden) screen('map');
+  $('stars').textContent = CAMPAIGN.reduce((a, _, n) => a + starsOf(n), 0);
+  $('worlds').innerHTML = WORLDS.map(([name], i) => `<button class="chip" data-w="${i}" aria-pressed="${i === w}">${i + 1}. ${name}</button>`).join('');
+  const strip = $('worlds'), chip = strip.children[w];
+  strip.scrollLeft = chip.offsetLeft - strip.offsetLeft - (strip.clientWidth - chip.clientWidth) / 2;
+  const next = nextLevel(), done = SPOTS.filter((_, k) => save.best[w * PER + k]).length, d = SPOTS.map((p, k) => `${k ? 'L' : 'M'}${p[0]} ${p[1]}`).join('');
+  $('world').innerHTML = `<h3>${WORLDS[w][0]}</h3><p>${WORLDS[w][1]}</p><div class="trail"><svg viewBox="0 0 400 520"><path d="${d}"/></svg>${SPOTS.map(([x, y], k) => {
+    const n = w * PER + k, s = starsOf(n);
+    return `<button class="node ${n === next ? 'next' : s ? '' : 'new'}" style="left:${x / 4}%;top:${y / 5.2}%;--l:${FLAVORS[(w + k) % 6].light}" data-n="${n}" aria-label="Level ${k + 1}${s ? `, ${s} of 3 stars` : ''}">${k + 1}${s ? `<u>${[1, 2, 3].map(q => star(q <= s)).join('')}</u>` : ''}</button>`;
+  }).join('')}</div><div class="chest">${icon('gift')}<div><i style="width:${done * 5}%"></i></div><span>${save.chests.includes(w) ? 'Bonus won' : `${done}/20`}</span></div>`;
+}
+$('open-map').onclick = () => { screen('map'); map(Math.floor((nextLevel() ?? 0) / PER)); };
+$('worlds').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { map(Number(b.dataset.w)); wobble($('world'), 0.18); } });
+$('world').addEventListener('click', e => { const b = e.target.closest('.node'); if (b) open({ kind: 'level', n: Number(b.dataset.n) }); });
+
+/* ---- Puzzle ---- */
+const worker = new Worker('js/solver-worker.js', { type: 'module' });
+let asked = 0;
+const waitingFor = new Map();
+worker.onmessage = ({ data }) => { waitingFor.get(data.id)?.(data); waitingFor.delete(data.id); };
+const think = () => new Promise(ok => { waitingFor.set(++asked, ok); worker.postMessage({ id: asked, level: game.level, state: game.state }); });
+
+const board = new Board($('board'), {
+  onPick: () => { buzz('pick'); sound('pick'); },
+  onStep: () => { buzz('tick'); sound('tick', Math.floor(Math.random() * 5)); },
+  onBump: () => { buzz('bump'); sound('bump'); },
+  onStuck: i => {
+    buzz('stuck'); sound('stuck');
+    toast(`Frozen solid. ${plural(game.level.rafts[i].anchor - game.state.gone, 'more slurp')} to melt it.`);
+  },
+  onGone: () => { buzz('slurp'); sound('gulp', Math.max(0, game.state.gone - 1)); },
+  onThaw: n => { buzz('thaw'); sound('thaw'); toast(n === 1 ? 'Thawed! That one can move.' : 'Thawed! Those can move.'); },
+  onFlip: night => { sound(night ? 'night' : 'day'); document.documentElement.classList.toggle('night', night); tide(night); },
+  onMove: play,
+});
+
+function open(id, resume) {
+  const level = id.kind === 'daily' ? DAILY[dayNumber() % DAILY.length] : CAMPAIGN[id.n];
+  // A saved game only fits the exact board it came from; levels may change between releases.
+  const print = JSON.stringify(level);
+  const from = $('game').hidden ? ($('map').hidden ? 'home' : 'map') : game?.from;
+  screen('game');
+  game = resume && resume.print === print ? { ...resume, level } : { id, level, print, state: start(level), moves: 0, past: [], last: null };
+  game.from = from || 'home';
+  if (id.kind === 'level') world = Math.floor(id.n / PER);
+  $('title').textContent = id.kind === 'daily' ? "Today's tray" : nameOf(id.n);
+  const tip = id.kind === 'level' && LESSONS[id.n];
+  $('lesson').hidden = !tip;
+  $('lesson').textContent = tip || '';
+  board.locked = false;
+  board.clearHint();
+  board.load(level, game.state);
+  const tidal = level.gates.some(g => g.tide !== undefined), night = tidal && tideOf(game.state) === 1;
+  $('tide').hidden = !tidal;
+  tide(night);
+  document.documentElement.classList.toggle('night', night);
+  status();
+  keep();
+}
+function tide(night) {
+  $('tide').innerHTML = night ? '<svg viewBox="-16 -16 32 32"><path d="M4-12A12 12 0 1 0 12 5 10 10 0 0 1 4-12Z"/></svg>Night' : '<svg viewBox="-16 -16 32 32"><path d="M8 0A8 8 0 1 1-8 0 8 8 0 1 1 8 0ZM-2-15H2V-11H-2ZM-2 11H2V15H-2ZM-15-2H-11V2H-15ZM11-2H15V2H11Z"/></svg>Day';
+}
+function keep() {
+  const { level, ...rest } = game;
+  save.current = rest;
+  save.lastPlayed = Date.now();
+  persist();
+}
+function status() {
+  const { level, state, moves } = game, left = level.rafts.length - state.gone;
+  $('tally').innerHTML = `<b>${moves}</b> ${moves === 1 ? 'move' : 'moves'}, best is ${level.par}`;
+  $('left').innerHTML = `<b>${left}</b> to go`;
+  $('undo').disabled = $('reset').disabled = !game.past.length;
+}
+
+function play(i, to) {
+  // Sliding the same jelly again extends the previous move rather than costing another.
+  const again = game.last === i;
+  if (!again) { game.past.push({ state: game.state, moves: game.moves, last: game.last }); game.moves++; }
+  game.state = apply(game.state, i, to);
+  game.last = to === 'out' ? null : i;
+  if (again && to !== 'out') {
+    const was = game.past[game.past.length - 1], p = was.state.pos[i];
+    if (p.x === to.x && p.y === to.y) { game.past.pop(); game.moves = was.moves; game.last = was.last; }
+  }
+  sound(to === 'out' ? 'slurp' : 'drop');
+  board.sync(game.state);
+  status();
+  if (to === 'out') wobble($('left').firstElementChild, 1.4);
+  if (isWon(game.state)) return win();
+  keep();
+  if (to === 'out') stranded();
+}
+async function stranded() {
+  const { level, state } = game;
+  if (!level.gates.some(g => g.tide !== undefined)) return;
+  // Only day and night can trap you, so say so at once instead of letting you struggle.
+  const r = await think();
+  if (game?.state === state && r.status === 'impossible') { buzz('stuck'); toast('No mouth will be awake for what is left. Undo and try another order.'); }
+}
+
+function win() {
+  board.locked = true;
+  const { id, level, moves } = game, lit = starsFor(moves, level.par), before = save.sprinkles;
+  let earned = 0, chest = false, best = false;
+  if (id.kind === 'daily') {
+    if (!save.daily[id.day]) earned = 30 + lit * 10;
+    if (!save.daily[id.day] || moves < save.daily[id.day]) save.daily[id.day] = moves;
+  } else {
+    const had = starsOf(id.n), old = save.best[id.n];
+    best = !!old && moves < old;
+    if (!old || moves < old) save.best[id.n] = moves;
+    earned = (old ? 0 : 5) + Math.max(0, lit - had) * 5;
+    const w = Math.floor(id.n / PER);
+    if (!save.chests.includes(w) && SPOTS.every((_, k) => save.best[w * PER + k])) { save.chests.push(w); chest = true; earned += 200; }
+  }
+  save.sprinkles += earned;
+  save.current = null;
+  save.lastPlayed = Date.now();
+  persist();
+  const over = moves - level.par, s = streak(), g = game;
+  setTimeout(() => { if (game === g) { buzz('win'); sound('win'); board.celebrate(); } }, 560);
+  setTimeout(() => {
+    if (game !== g) return;
+    const next = id.kind === 'level' && id.n < TOTAL - 1 ? id.n + 1 : null;
+    sheet.dataset.stay = '1';
+    show(`<div class="won"><h2>${['', 'All gone!', 'Delicious!', 'Licked clean!'][lit]}</h2>
+      <div class="stars" role="img" aria-label="${lit} of 3 stars">${[1, 2, 3].map(q => star(q <= lit)).join('')}</div>
+      <p>${plural(moves, 'move')}. ${over ? `It can be done in ${level.par}.` : 'Nobody can do it in fewer.'}${best ? ' New best!' : ''}${id.kind === 'daily' && s > 1 ? ` ${s} days in a row.` : ''}</p>
+      ${chest ? '<p><strong>World cleared. Bonus 200 sprinkles!</strong></p>' : ''}
+      ${earned ? `<span class="purse earn"><i></i><b data-purse>${before}</b></span>` : ''}
+      <div class="acts">${next !== null ? '<button class="jb cherry big" id="go">Next</button>' : ''}
+      ${over ? '<button class="jb mango" id="retry">Go for 3 stars</button>' : ''}<button class="jb cream" id="out">${id.kind === 'daily' ? 'Main menu' : 'Levels'}</button></div></div>`,
+    {
+      go: () => { sheet.close(); open({ kind: 'level', n: next }); },
+      retry: () => { sheet.close(); open(id); },
+      out: () => sheet.close(),
+    });
+    if (earned) setTimeout(() => purse(before), 600);
+    sheet.addEventListener('close', () => { if (game === g) { if (id.kind === 'daily') home(); else { screen('map'); map(world); } } }, { once: true });
+  }, 1350);
+}
+
+$('quit').onclick = () => { if (game?.from === 'map') { screen('map'); map(world); } else home(); };
+$('undo').onclick = () => {
+  if (board.locked || board.drag || !game.past.length) return;
+  Object.assign(game, game.past.pop());
+  board.clearHint();
+  board.sync(game.state);
+  board.reveal();
+  sound('undo'); status(); keep();
+};
+$('reset').onclick = () => { if (!board.locked && !board.drag) open(game.id); };
+$('hint').onclick = async () => {
+  if (board.locked || board.drag) return;
+  const { state } = game;
+  $('hint').disabled = true;
+  const r = await think();
+  $('hint').disabled = false;
+  if (game?.state !== state || board.locked || board.drag) return;
+  if (r.status === 'solved') { board.hint(r.move); toast(`${plural(r.left, 'move')} left. Try the glowing one.`); }
+  else if (r.status === 'impossible') toast('No way out from here. Undo a few moves.');
+  else toast('Too tangled to see an answer. Feed any jelly and ask again.');
+};
+
+/* ---- Daily gift ---- */
+function gifts() {
+  const ready = giftReady(), at = save.gift.count % 7, done = ready ? at : (at || 7);
+  show(`<h2>Daily gift</h2><p>${ready ? 'Come back any day for the next one. Missing a day never resets it.' : 'Next gift unlocks tomorrow.'}</p>
+    <div class="gifts">${GIFTS.map((v, k) => `<div class="gift ${k < done ? 'had' : ready && k === at ? 'now' : ''}"><small>Day ${k + 1}</small><i></i>${k === 6 && !save.toppings.includes('crown') ? `${v} + crown` : v}</div>`).join('')}</div>
+    <p style="text-align:center"><span class="purse earn"><i></i><b data-purse>${save.sprinkles}</b></span></p>
+    <div class="acts">${ready ? '<button class="jb lime big" id="claim">Collect</button>' : '<button class="jb cream" id="done">Done</button>'}</div>`, {
+    done: () => sheet.close(),
+    claim: () => {
+      const before = save.sprinkles, got = claimGift();
+      if (!got) return;
+      buzz('coin'); sound('gulp', got.day + 2);
+      gifts();
+      wobble(sheet.querySelectorAll('.gift')[got.day], 1.5);
+      purse(before);
+      if (got.crown) setTimeout(() => sound('win'), 500);
+    },
+  });
+}
+$('gift').onclick = gifts;
+
+/* ---- Dress up: bought with sprinkles earned by playing, never with money ---- */
+function dress() {
+  const button = (kind, id, it, own, on, art) => `<button class="item" data-kind="${kind}" data-id="${id}" aria-pressed="${on}">${art}<span>${it.name}</span>${on ? '<span>Wearing</span>' : own ? '<span>Tap to use</span>' : it.gift ? '<span>Day 7 gift</span>' : `<span class="cost"><i></i>${it.price}</span>`}</button>`;
+  const at = sheet.open ? sheet.scrollTop : 0;
+  show(`<div class="top" style="grid-template-columns:1fr auto"><h2>Dress up</h2><span class="purse"><i></i><b data-purse>${save.sprinkles}</b></span></div>
+    <h3>Toppings</h3><div class="shop">${button('topping', '', { name: 'Bare' }, true, !save.topping, '<canvas data-top=""></canvas>')}${Object.entries(TOPPINGS).map(([id, t]) => button('topping', id, t, save.toppings.includes(id), save.topping === id, `<canvas data-top="${id}"></canvas>`)).join('')}</div>
+    <h3>Trays</h3><div class="shop">${Object.entries(TRAYS).map(([id, t]) => button('tray', id, t, save.trays.includes(id), save.tray === id, `<i class="bed" style="background:${t.bed};border-color:${t.rim}"></i>`)).join('')}</div>
+    <div class="acts"><button class="jb cream" id="done">Done</button></div>`, { done: () => sheet.close() });
+  sheet.scrollTop = at;
+  sheet.querySelectorAll('canvas').forEach((cv, i) => {
+    cv.width = cv.height = 252;
+    const c = cv.getContext('2d'); c.scale(2.1, 2.1);
+    new Jelly({ cells: [[0, 0]], c: i % 7, U: 84, x: 18, y: 30, face: [42, 46] }).draw(c, { topping: cv.dataset.top, shadow: false });
+  });
+  sheet.querySelectorAll('.item').forEach(b => { b.onclick = () => {
+    const { kind, id } = b.dataset, set = kind === 'tray' ? TRAYS : TOPPINGS, own = kind === 'tray' ? save.trays : save.toppings;
+    if (id && !own.includes(id)) {
+      const it = set[id];
+      if (it.gift) { toastIn('Collect the day 7 gift to get this one.'); return; }
+      if (save.sprinkles < it.price) { sound('stuck'); buzz('stuck'); toastIn(`${it.price - save.sprinkles} more sprinkles to go. Clear levels to earn them.`); return; }
+      const before = save.sprinkles;
+      save.sprinkles -= it.price; own.push(id); save[kind] = id; persist(); sound('win'); buzz('win'); dress(); purse(before);
+    } else { save[kind] = id; persist(); sound('pick'); dress(); }
+    wobble(sheet.querySelector(`.item[data-kind="${kind}"][data-id="${id}"]`), 1);
+  }; });
+}
+/** Toasts sit behind an open sheet, so messages from inside one are shown in it. */
+function toastIn(text) { toast(text); sheet.append($('toasts')); setTimeout(() => document.body.append($('toasts')), 3000); }
+sheet.addEventListener('close', () => document.body.append($('toasts')));
+$('open-style').onclick = dress;
+
+/* ---- Settings and install ---- */
+let version = '';
+$('open-settings').onclick = () => {
+  const row = (id, name, note, on) => `<label class="row"><span>${name}<small>${note}</small></span><input type="checkbox" switch id="${id}" ${on ? 'checked' : ''}></label>`;
+  const s = streak(), cleared = Object.keys(save.best).length;
+  show(`<h2>Settings</h2>
+    <label class="row"><span>Sound<small>Squishes and slurps</small></span><input type="range" id="s-volume" min="0" max="1" step="0.05" value="${save.volume}"></label>
+    ${row('s-haptics', 'Haptics', 'Taps you can feel', save.haptics)}
+    ${row('s-calm', 'Calm mode', 'Less wobble and splash', save.calm)}
+    ${canRemind() ? row('s-push', 'Reminders', 'One a day at most, around 6 pm', save.push) : ''}
+    <p>${plural(cleared, 'level')} cleared. ${plural(Object.keys(save.daily).length, 'daily', 'dailies')} done${s ? `, ${s} in a row` : ''}.</p>
+    <p class="fine">Version ${version || 'dev'}. New versions install by themselves. Your progress stays on this device.</p>
+    <div class="acts"><button class="jb cream" id="done">Done</button></div>`, { done: () => sheet.close() });
+  const on = (id, fn) => { const n = sheet.querySelector(id); if (n) n.onchange = () => fn(n); };
+  on('#s-volume', n => { save.volume = Number(n.value); persist(); sound('gulp', 4); });
+  on('#s-haptics', n => { save.haptics = n.checked; persist(); buzz('slurp'); });
+  on('#s-calm', n => { save.calm = n.checked; persist(); });
+  on('#s-push', async n => {
+    n.disabled = true;
+    try { await setReminders(n.checked); toastIn(n.checked ? 'Reminders on.' : 'Reminders off.'); }
+    catch (err) { n.checked = false; toastIn(err.message); }
+    n.disabled = false;
+  });
+};
+let promptEvent = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEvent = e; });
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = () => {
+  if (promptEvent) { promptEvent.prompt(); promptEvent = null; return; }
+  show(isIOS()
+    ? `<h2>Add it to your iPhone</h2><ol><li>Tap the Share button in Safari.</li><li>Choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>, then open Wobblum from its icon.</li></ol><p class="fine">It opens full screen and plays offline. Progress in the installed app starts fresh.</p><div class="acts"><button class="jb cream" id="done">Got it</button></div>`
+    : `<h2>Install Wobblum</h2><p>Open your browser menu and choose <strong>Install</strong> or <strong>Add to Home Screen</strong>.</p><div class="acts"><button class="jb cream" id="done">Got it</button></div>`,
+  { done: () => sheet.close() });
+};
+
+/* ---- Launch ---- */
+function route(url) {
+  if (sheet.open) return;
+  const q = new URL(url || './', location.href).searchParams;
+  if (q.has('daily')) open({ kind: 'daily', day: dayKey() });
+  else if (q.has('next')) open({ kind: 'level', n: nextLevel() ?? TOTAL - 1 });
+  else if (q.has('gift')) { home(); gifts(); }
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) route(e.data.open); });
+navigator.storage?.persist?.();
+home();
+setTimeout(() => jiggleLogo(0), 250);
+route(location.href);
+if (location.search) history.replaceState(null, '', location.pathname);
+// Yesterday's menu should not linger when the app is reopened today.
+let today = dayKey();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && today !== dayKey()) { today = dayKey(); if (!$('home').hidden && !sheet.open) home(); }
+});
+keepFresh({
+  onUpdated: news => toast(`Updated. ${news}`),
+  // Reload only from the main menu, so an update never interrupts a puzzle.
+  canReload: () => !$('home').hidden && !sheet.open,
+}).then(v => { version = v; });

@@ -1,0 +1,14 @@
+{
+  "name": "Wobblum",
+  "short_name": "Wobblum",
+  "description": "A free jelly puzzle. No ads, no timer, works offline.",
+  "id": "./", "start_url": "./", "scope": "./",
+  "display": "standalone", "orientation": "portrait",
+  "background_color": "#ffc93c", "theme_color": "#ffc93c",
+  "categories": ["games", "puzzle"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,17 @@
+name = "wobblum-reminders"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+# Every ten minutes, so more than 40 players in the same hour are all reached.
+crons = ["*/10 * * * *"]
+
+[vars]
+SITE_ORIGIN = "https://f0rger123.github.io"
+CONTACT = "https://github.com/F0rger123/wobblum"
+VAPID_PUBLIC = "FILL_IN_FROM_KEYS_SCRIPT"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wobblum-reminders"
+database_id = "FILL_IN_AFTER_D1_CREATE"

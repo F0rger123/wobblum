@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS subs (
+  id TEXT PRIMARY KEY,
+  endpoint TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  sent TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS subs_hour ON subs (hour, sent);
