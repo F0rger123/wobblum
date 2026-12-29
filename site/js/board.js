@@ -1,6 +1,6 @@
 // Draws a puzzle on canvas and turns drags and arrow keys into moves.
 import { ANY, SIDES, blockedGrid, fits, gateFrom, isAnchored, isOpen, reach } from './engine.js';
-import { FLAVORS, Jelly, TRAYS } from './jelly.js';
+import { FLAVORS, Jelly, SPLASHES, TRAYS } from './jelly.js';
 import { save } from './store.js';
 
 const U = 100, M = 60;
@@ -10,7 +10,7 @@ const calm = () => save.calm || matchMedia('(prefers-reduced-motion: reduce)').m
 const round = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
 
 export class Board {
-  /** hooks: onMove(i, to), onStep(), onBump(), onStuck(i), onPick(i), onGone(i), onThaw(n), onFlip(night) */
+  /** hooks: onMove(i, to), onStep(), onBump(), onStuck(i), onPick(i), onGone(i), onThaw(n), onFlip(night), onNotMine(i) */
   constructor(host, hooks) {
     this.host = host;
     this.hooks = hooks;
@@ -22,6 +22,7 @@ export class Board {
     host.append(this.canvas, this.keys);
     this.focus = -1;
     this.drops = [];
+    this.keys.addEventListener('click', e => { const i = Number(e.target.dataset.i ?? -1); if (this.aim && i >= 0) this.aim(i); });
     host.addEventListener('pointerdown', e => this.down(e));
     host.addEventListener('pointermove', e => this.move(e));
     host.addEventListener('pointerup', e => this.up(e));
@@ -37,6 +38,10 @@ export class Board {
     this.hinted = -1;
     this.drops = [];
     this.leaving = [];
+    this.words = [];
+    this.quake = this.goo = this.chill = 0;
+    this.aim = this.mine = null;
+    if (this.turning) this.turn(0);
     this.gates = level.gates.map(() => ({ b: 0, v: 0, shut: 0 }));
     this.jellies = level.rafts.map((r, i) => {
       const p = state.pos[i] || r;
@@ -108,10 +113,17 @@ export class Board {
         j.hidden = false; j.squeeze = 0; j.to(p.x * U, p.y * U); j.settle(); j.av = 6; j.asleep = false;
       }
       j.pressX = j.pressY = 0;
+      if (this.drag?.i === i) return;
       j.follow = 26;
       j.to(p.x * U, p.y * U);
       if (instant) j.settle();
     });
+    if (this.drag) {
+      // Someone else moved a jelly while this one was in hand.
+      const d = this.drag;
+      d.grid = blockedGrid(this.level, state, d.i);
+      if (!state.pos[d.i] || !this.free(d, d.x, d.y)) { this.drag = null; const p = state.pos[d.i]; if (p) this.jellies[d.i].to(p.x * U, p.y * U); }
+    }
     if (instant || !this.leaving.length) this.reveal(instant);
   }
 
@@ -131,16 +143,69 @@ export class Board {
       j.frozen = cold;
       j.count = (r.anchor || 0) - s.gone;
     });
+    const was = this.shown?.gone ?? s.gone;
+    this.level.gates.forEach((g, k) => { if (!instant && g.lock > was && g.lock <= s.gone) { const [x, y] = this.mouthAt(g); this.splash(x, y, ['#ffcf2e', '#fff6dc'], 14, 440, true); this.gates[k].v = 14; this.hooks.onUnlock?.(); } });
     this.shown = s;
     if (thawed) this.hooks.onThaw(thawed);
     if (instant) this.gates.forEach((g, k) => { g.shut = isOpen(this.level.gates[k], s) ? 0 : 1; });
   }
 
+  /** A helper changed the tray itself: same jellies and mouths, new rules. */
+  swap(level) {
+    const old = this.level;
+    this.level = level;
+    this.clearHint();
+    old.rafts.forEach((r, i) => { const j = this.jellies[i]; if (!j.hidden && r.axis && !level.rafts[i].axis) { this.splash(j.px + j.cx, j.py + j.cy, ['#f3cf94', '#7a4a1e'], 10, 380, true); j.av = 8; j.asleep = false; } });
+    old.gates.forEach((g, k) => { if (JSON.stringify(g) !== JSON.stringify(level.gates[k])) { this.gates[k].v = 16; const [x, y] = this.mouthAt(g); this.splash(x, y, ['#ff3f58', '#ffcf2e', '#6fd63a', '#2ea8ff'], 14, 460); } });
+    this.sync(this.state);
+  }
+  mouthAt(g) {
+    const [dx, dy] = SIDES[g.side], mid = (g.at + g.len / 2) * U;
+    return [dx ? (dx > 0 ? this.level.w * U + 26 : -26) : mid, dy ? (dy > 0 ? this.level.h * U + 26 : -26) : mid];
+  }
+  /** Lifts one jelly straight off the tray. */
+  scoop(i) {
+    const j = this.jellies[i], F = FLAVORS[j.c];
+    j.hidden = true; j.frozen = false;
+    for (const [x, y] of j.cells) this.splash(j.px + (x + .5) * U, j.py + (y + .5) * U, [F.fill, F.light], 14, 560);
+    for (const o of this.jellies) if (!o.hidden) o.poke(j.px + j.cx, j.py + j.cy, 420);
+    this.quake = 1;
+  }
+  /** The other player's jelly leaves: slide it out through its mouth. */
+  away(i, before) {
+    const r = reach(this.level, before, i), grid = blockedGrid(this.level, before, i);
+    const from = r.spots.find(s => gateFrom(this.level, before, grid, i, s.x, s.y) === r.gate);
+    if (r.gate >= 0 && from) this.leave(i, r.gate, from);
+  }
+  /** Big springy words. */
+  say(text, x = this.level.w * U / 2, y = this.level.h * U / 2, size = 64) {
+    const half = text.length * size * 0.3, W = this.level.w * U;
+    this.words.push({ text, x: half * 2 > W + 80 ? W / 2 : Math.max(half - 40, Math.min(W - half + 40, x)), y: Math.max(size / 2, Math.min(this.level.h * U - size / 2, y)), size, t: 0, tilt: (Math.random() - .5) * .22 });
+    if (this.words.length > 4) this.words.shift();
+  }
+
+  /* ---- Party pranks, played on this tray by the other phone ---- */
+  prank(kind) {
+    if (kind === 'goo') {
+      this.goo = 4.5;
+      const { w, h } = this.level;
+      this.blobs = Array.from({ length: 7 }, (_, k) => ({ x: (0.12 + 0.76 * ((k * 0.39 + Math.random() * 0.2) % 1)) * w * U, y: (0.1 + 0.13 * k) * h * U, r: (0.75 + Math.random() * 0.5) * U, c: FLAVORS[k % 6] }));
+    } else {
+      this.drag = null; this.sync(this.state);
+      if (kind === 'ice') this.chill = 2.6; else this.turn(5);
+    }
+    this.quake = 1;
+  }
+  turn(seconds) { this.turning = seconds; this.flip = seconds > 0; this.host.classList.toggle('turned', this.flip); }
+  calmDown() { this.goo = Math.min(this.goo, 0.4); this.chill = 0; if (this.turning) this.turn(0); }
+
   splash(x, y, colors, n, power, shard) {
+    const S = !shard && SPLASHES[save.splash];
+    if (S?.colors) colors = S.colors;
     if (calm()) n = Math.ceil(n / 4);
     for (let i = 0; i < n && this.drops.length < 260; i++) {
       const a = Math.random() * 7, v = power * (0.3 + Math.random());
-      this.drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 4 + Math.random() * 10, life: 1, fade: 1.3 + Math.random(), c: colors[i % colors.length], shard, spin: a });
+      this.drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 4 + Math.random() * 10, life: 1, fade: 1.3 + Math.random(), c: colors[i % colors.length], shard, spin: a, art: S && S.art[i % S.art.length] });
     }
   }
 
@@ -188,7 +253,10 @@ export class Board {
     if (this.drag || this.locked || !this.level) return;
     const [x, y] = this.point(e), i = this.at(x, y);
     if (i < 0) return;
+    if (this.aim) { this.aim(i); return; }
+    if (this.chill > 0) return;
     const p = this.state.pos[i], j = this.jellies[i];
+    if (this.mine && !this.mine(i)) { j.shake = 1; this.hooks.onNotMine?.(i); return; }
     if (isAnchored(this.level, this.state, i)) { j.shake = 1; this.hooks.onStuck(i); return; }
     try { this.host.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     this.drag = { i, id: e.pointerId, sx: x, sy: y, from: p, x: p.x, y: p.y, cell: `${p.x},${p.y}`, grid: blockedGrid(this.level, this.state, i), hit: false };
@@ -269,10 +337,11 @@ export class Board {
   key(e) {
     const side = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'T', ArrowDown: 'B' }[e.key];
     const i = Number(e.target.dataset?.i ?? -1);
-    if (!side || i < 0 || this.locked || this.drag) return;
+    if (!side || i < 0 || this.locked || this.drag || this.chill > 0) return;
     e.preventDefault();
     const p = this.state.pos[i];
     if (!p) return;
+    if (this.mine && !this.mine(i)) { this.jellies[i].shake = 1; this.hooks.onNotMine?.(i); return; }
     if (isAnchored(this.level, this.state, i)) { this.jellies[i].shake = 1; this.hooks.onStuck(i); return; }
     const [dx, dy] = SIDES[side], to = { x: p.x + dx, y: p.y + dy }, raft = this.level.rafts[i];
     if (raft.axis && raft.axis !== (dx ? 'h' : 'v')) return;
@@ -288,7 +357,9 @@ export class Board {
     let last = performance.now(), bank = 0;
     const loop = now => {
       this.raf = requestAnimationFrame(loop);
-      bank = Math.min(bank + (now - last) / 1000, 0.05);
+      // The last jelly goes down in slow motion.
+      const slow = this.leaving.length && this.state.gone === this.level.rafts.length && !calm() ? 0.5 : 1;
+      bank = Math.min(bank + (now - last) / 1000 * slow, 0.05);
       last = now;
       for (; bank >= 1 / 120; bank -= 1 / 120) this.step(1 / 120);
       this.draw(now / 1000);
@@ -316,19 +387,24 @@ export class Board {
       const want = this.shown && isOpen(this.level.gates[k], this.shown) ? 0 : 1;
       g.shut += (want - g.shut) * (1 - Math.exp(-dt * 14));
     });
+    this.quake = Math.max(0, this.quake - dt * 3.2);
+    this.goo = Math.max(0, this.goo - dt); this.chill = Math.max(0, this.chill - dt);
+    if (this.turning) { this.turning -= dt; if (this.turning <= 0) { this.drag = null; this.sync(this.state); this.turn(0); } }
+    for (const w of this.words) w.t += dt;
+    this.words = this.words.filter(w => w.t < 1.15);
     for (const p of this.drops) { p.x += p.vx * dt; p.y += p.vy * dt; const f = Math.exp(-dt * 4.5); p.vx *= f; p.vy *= f; p.life -= dt * p.fade; p.spin += dt * 5; }
     this.drops = this.drops.filter(p => p.life > 0);
   }
 
   gulp(l) {
-    const g = this.level.gates[l.gate], F = FLAVORS[this.jellies[l.i].c], [dx, dy] = SIDES[l.side], mid = (g.at + g.len / 2) * U;
+    const g = this.level.gates[l.gate], F = FLAVORS[this.jellies[l.i].c], [x, y] = this.mouthAt(g);
     this.jellies[l.i].hidden = true;
     this.jellies[l.i].squeeze = 0;
     this.gates[l.gate].v = 15;
-    const x = dx ? (dx > 0 ? this.level.w * U + 26 : -26) : mid, y = dy ? (dy > 0 ? this.level.h * U + 26 : -26) : mid;
+    this.quake = Math.max(this.quake, 0.45);
     this.splash(x, y, [F.fill, F.light, F.fill], 20, 520);
     for (const j of this.jellies) if (!j.hidden && !j.frozen) j.poke(x, y, 190);
-    this.hooks.onGone(l.i);
+    this.hooks.onGone(l.i, x, y);
   }
 
   celebrate() {
@@ -340,8 +416,9 @@ export class Board {
     const c = this.ctx, { w, h } = this.level, W = w * U, H = h * U;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    c.drawImage(this.tray, 0, 0);
-    c.setTransform(this.k, 0, 0, this.k, M * this.k, M * this.k);
+    const jolt = calm() ? 0 : this.quake * this.quake * 9 * this.k, qx = Math.sin(t * 71) * jolt, qy = Math.cos(t * 83) * jolt;
+    c.drawImage(this.tray, qx, qy);
+    c.setTransform(this.k, 0, 0, this.k, M * this.k + qx, M * this.k + qy);
     if (this.ghost) { c.save(); c.globalAlpha = 0.35 + Math.sin(t * 6) * 0.12; this.ghost.draw(c, { t, shadow: false }); c.restore(); }
     const order = this.jellies.map((_, i) => i).filter(i => !this.jellies[i].hidden && !this.leaving.some(l => l.i === i));
     if (this.drag) { order.splice(order.indexOf(this.drag.i), 1); order.push(this.drag.i); }
@@ -355,10 +432,39 @@ export class Board {
     for (const p of this.drops) {
       c.globalAlpha = Math.min(1, p.life * 2); c.fillStyle = p.c;
       const r = p.r * (0.4 + p.life * 0.6);
-      if (p.shard) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin); c.fillRect(-r * .8, -r * .5, r * 1.6, r); c.restore(); }
+      if (p.art) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin * 0.4); c.scale(r / 7, r / 7); c.fill(p.art, 'evenodd'); c.restore(); }
+      else if (p.shard) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin); c.fillRect(-r * .8, -r * .5, r * 1.6, r); c.restore(); }
       else { c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.fillStyle = 'rgb(255 255 255 / .7)'; c.beginPath(); c.arc(p.x - r * .3, p.y - r * .35, r * .28, 0, 7); c.fill(); }
     }
     c.globalAlpha = 1;
+    if (this.goo) this.drawGoo(c);
+    if (this.chill) {
+      c.save(); c.globalAlpha = Math.min(0.62, this.chill * 2); round(c, -8, -8, W + 16, H + 16, 34); c.fillStyle = '#c4f0ff'; c.fill(); c.clip();
+      c.globalAlpha = Math.min(1, this.chill * 2); c.strokeStyle = '#fff'; c.lineWidth = 8; c.lineCap = 'round';
+      for (let q = 0; q < 9; q++) { const a = ((q * 0.37) % 1) * W, b = ((q * 0.61) % 1) * H; c.beginPath(); for (let s = 0; s < 3; s++) { const e = s * Math.PI / 3 + q; c.moveTo(a - Math.cos(e) * 34, b - Math.sin(e) * 34); c.lineTo(a + Math.cos(e) * 34, b + Math.sin(e) * 34); } c.stroke(); }
+      c.restore();
+    }
+    for (const w of this.words) {
+      const pop = calm() ? 1 : 1 + Math.cos(w.t * 21) * Math.exp(-w.t * 7) * -0.9;
+      c.save(); c.translate(w.x, w.y - w.t * 46); c.rotate((this.flip && this.turning ? Math.PI : 0) + w.tilt); c.scale(pop, pop); c.globalAlpha = Math.min(1, (1.15 - w.t) * 4);
+      c.font = `900 ${w.size}px ${this.font ||= getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.lineWidth = w.size * 0.28; c.strokeStyle = '#2b1a3d'; c.strokeText(w.text, 0, 4); c.fillStyle = '#ffcf2e'; c.fillText(w.text, 0, 0); c.restore();
+    }
+  }
+
+  drawGoo(c) {
+    const fade = Math.min(1, this.goo * 2.2), run = 4.5 - this.goo;
+    c.save(); round(c, -8, -8, this.level.w * U + 16, this.level.h * U + 16, 34); c.clip(); c.globalAlpha = fade;
+    for (const b of this.blobs) {
+      const r = b.r * Math.min(1, run * 9), y = b.y + run * 14;
+      c.fillStyle = b.c.deep; c.beginPath();
+      for (let k = 0; k <= 22; k++) { const a = k / 22 * Math.PI * 2, q = r * (1 + 0.13 * Math.sin(a * 5 + b.x)); c.lineTo(b.x + Math.cos(a) * q, y + 7 + Math.sin(a) * q); } c.fill();
+      c.fillStyle = b.c.fill; c.beginPath();
+      for (let k = 0; k <= 22; k++) { const a = k / 22 * Math.PI * 2, q = r * (1 + 0.13 * Math.sin(a * 5 + b.x)); c.lineTo(b.x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill();
+      round(c, b.x - 13, y, 26, r + run * 30, 13); c.fill();
+      c.fillStyle = 'rgb(255 255 255 / .75)'; c.beginPath(); c.ellipse(b.x - r * .4, y - r * .45, r * .24, r * .13, -0.6, 0, 7); c.fill();
+    }
+    c.restore();
   }
 
   drawJelly(c, i, t, mood) {
@@ -376,9 +482,13 @@ export class Board {
     if (this.focus === i) { j.path(c); c.lineWidth = 16; c.strokeStyle = '#fff'; c.stroke(); }
     const d = this.drag, look = d?.i === i ? [Math.sign(j.vx) * Math.min(1, Math.abs(j.vx) / 200), Math.sign(j.vy) * Math.min(1, Math.abs(j.vy) / 200)]
       : d ? (() => { const o = this.jellies[d.i], x = o.px + o.cx - j.px - j.cx, y = o.py + o.cy - j.py - j.cy, q = Math.hypot(x, y) || 1; return [x / q, y / q]; })() : [0, 0];
-    j.draw(c, { t, mood: j.frozen ? 'cold' : mood, look, topping: save.topping, glow: this.hinted === i ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
+    j.draw(c, { t, mood: j.frozen ? 'cold' : mood, look, topping: save.topping, skin: save.skin, glow: this.hinted === i || this.aim ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
     if (stick) { c.save(); c.globalAlpha = 0.4; stick(); c.restore(); }
     if (j.frozen) this.drawIce(c, j);
+    if (this.mine && !this.mine(i)) {
+      // The other player's jelly: veiled, with a dashed edge.
+      c.save(); j.path(c); c.fillStyle = 'rgb(43 26 61 / .34)'; c.fill(); c.setLineDash([14, 12]); c.lineWidth = 7; c.strokeStyle = j.frozen ? '#2b1a3d' : '#fff'; c.stroke(); c.restore();
+    }
     c.restore();
   }
 
@@ -416,14 +526,22 @@ export class Board {
     if (this.gates[this.hintGate] === s && shut < 0.5) { c.fillStyle = `rgb(255 255 255 / ${0.25 + Math.sin(t * 7) * 0.2})`; c.fill(); }
     c.lineCap = 'round'; c.lineWidth = 6; c.strokeStyle = 'rgb(255 255 255 / .65)';
     c.beginPath(); c.moveTo(-hw + 18, -19); c.lineTo(hw - 18, -19); c.stroke();
-    c.globalAlpha = 1 - shut * 0.45;
-    c.save(); c.rotate(spin); c.scale(0.92, 0.92);
+    // A padlock shares the rim with the color mark, so both stay readable.
+    const left = (g.lock || 0) - (this.shown?.gone || 0), room = L > U ? 34 : 25;
+    c.globalAlpha = 1 - shut * (left > 0 ? 0.2 : 0.45);
+    c.save(); c.translate(left > 0 ? -room : 0, 0); c.rotate(spin); c.scale(0.92, 0.92);
     if (g.c === ANY) { c.beginPath(); c.arc(0, 0, 27, 0, 7); c.fillStyle = F.fill; c.fill(); }
     c.fillStyle = F.ink; c.fill(F.mark, 'evenodd'); c.restore();
     c.strokeStyle = F.ink; c.lineWidth = 7; c.lineJoin = 'round';
     const bob = calm() ? 0 : Math.sin(t * 4) * 2.5;
-    if (L > U && shut < 0.5) for (const q of [-1, 1]) { const m = q * Math.min(hw - 40, 58); c.beginPath(); c.moveTo(m - 11, -5 + bob); c.lineTo(m, 6 + bob); c.lineTo(m + 11, -5 + bob); c.stroke(); }
+    if (L > U && shut < 0.5 && left <= 0) for (const q of [-1, 1]) { const m = q * Math.min(hw - 40, 58); c.beginPath(); c.moveTo(m - 11, -5 + bob); c.lineTo(m, 6 + bob); c.lineTo(m + 11, -5 + bob); c.stroke(); }
     c.globalAlpha = 1;
+    if (left > 0) {
+      // Padlock showing how many more slurps it needs.
+      c.save(); c.translate(room - 3, 0); c.rotate(spin); c.scale(0.86, 0.86); c.lineWidth = 8; c.strokeStyle = '#2b1a3d'; c.beginPath(); c.arc(0, -13, 13, Math.PI, 0); c.lineTo(13, -4); c.moveTo(-13, -13); c.lineTo(-13, -4); c.stroke();
+      round(c, -23, -9, 46, 36, 10); c.fillStyle = '#ffcf2e'; c.fill(); c.lineWidth = 5; c.stroke();
+      c.fillStyle = '#2b1a3d'; c.font = `900 28px ${this.font ||= getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(left, 0, 11); c.restore();
+    }
     if (g.tide !== undefined) {
       if (shut > 0.02) {
         // Asleep: a striped shutter covers the way in.
@@ -431,7 +549,8 @@ export class Board {
         c.strokeStyle = '#2b1a3d'; c.lineWidth = 9; for (let q = -hw - 20; q < hw + 30; q += 26) { c.beginPath(); c.moveTo(q, -12); c.lineTo(q + 26, -42); c.stroke(); } c.restore();
       }
       for (const q of L > U ? [-1, 1] : [1]) {
-        c.save(); c.translate(q * (hw - 17), 5); c.rotate(spin); c.beginPath(); c.arc(0, 0, 17, 0, 7); c.fillStyle = g.tide ? '#2b1a3d' : '#fff6dc'; c.fill();
+        const tight = left > 0 && L === U;
+        c.save(); c.translate(q * (tight ? hw - 2 : hw - 17), tight ? -20 : 5); c.rotate(spin); if (tight) c.scale(0.75, 0.75); c.beginPath(); c.arc(0, 0, 17, 0, 7); c.fillStyle = g.tide ? '#2b1a3d' : '#fff6dc'; c.fill();
         c.scale(0.85, 0.85); c.fillStyle = g.tide ? '#ffe08a' : '#e07800'; c.fill(g.tide ? MOON : SUN); c.restore();
       }
     }

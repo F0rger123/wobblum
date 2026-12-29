@@ -32,11 +32,16 @@ test('tide gates open on their own tide', () => {
   const l = box({ gates: [{ side: 'R', at: 0, len: 1, c: 0, tide: 1 }] });
   assert.equal(solve(l).status, 'impossible');
 });
+test('a locked gate opens after enough departures and stays open', () => {
+  const l = box({ rafts: [{ c: 0, cells: [[0, 0]], x: 0, y: 0 }, { c: 1, cells: [[0, 0]], x: 0, y: 2 }], gates: [{ side: 'R', at: 0, len: 1, c: 0, lock: 1 }, { side: 'L', at: 2, len: 1, c: 1 }] });
+  assert.equal(reach(l, start(l), 0).gate, -1);
+  assert.equal(reach(l, apply(start(l), 1, 'out'), 0).gate, 0);
+});
 test('star thresholds', () => {
   assert.deepEqual([5, 7, 8].map(m => lanterns(m, 5)), [3, 2, 1]);
 });
 test('every shipped level is solvable at par, and the solution replays legally', () => {
-  assert.equal(CAMPAIGN.length, 300);
+  assert.equal(CAMPAIGN.length, 500);
   assert.equal(DAILY.length, 60);
   for (const [n, l] of [...CAMPAIGN, ...DAILY].entries()) {
     const s = solve(l);
@@ -50,7 +55,7 @@ test('every shipped level is solvable at par, and the solution replays legally',
     }
     assert.ok(isWon(state));
   }
-  assert.equal(new Set([...CAMPAIGN, ...DAILY].map(l => JSON.stringify(l))).size, 360);
+  assert.equal(new Set([...CAMPAIGN, ...DAILY].map(l => JSON.stringify(l))).size, 560);
 });
 test('every mouth is on the tray edge and has someone to feed it', () => {
   for (const l of [...CAMPAIGN, ...DAILY]) for (const g of l.gates) {

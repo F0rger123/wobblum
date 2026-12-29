@@ -11,7 +11,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Wobblum">
 <meta property="og:title" content="Wobblum">
-<meta property="og:description" content="Slide the jellies. Hear them slurp. Free, no ads, no timer.">
+<meta property="og:description" content="Slide the jellies. Hear them slurp. Free, no ads. Play with a friend.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://f0rger123.github.io/wobblum/">
+<meta property="og:image" content="https://f0rger123.github.io/wobblum/icons/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -26,7 +32,8 @@
 <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9 21h6M10 18v-3a6 6 0 1 1 4 0v3Z"/></symbol>
 <symbol id="i-gift" viewBox="0 0 24 24"><path d="M4 11h16v9H4ZM3 7h18v4H3ZM12 7v13M12 7C9 7 7 6 7 4.5S10 2 12 7c2-5 5-4 5-2.5S15 7 12 7Z"/></symbol>
 <symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4ZM4 10.5h16M8 3v4M16 3v4M9 15.5l2 2 4-4"/></symbol>
-<symbol id="i-hat" viewBox="0 0 24 24"><path d="M5 19 12 4l7 15ZM8 13l6-3M6.5 17l10-4"/></symbol>
+<symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9.5V20h16V9.5M3 9l2-5h14l2 5c0 3-4 3-4.5 0-.5 3-4.5 3-4.5 0 0 3-4 3-4.5 0C7 12 3 12 3 9ZM10 20v-5h4v5"/></symbol>
+<symbol id="i-invite" viewBox="0 0 24 24"><path d="M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2.5 20c0-8 13-8 13 0M19 8v7M15.5 11.5h7"/></symbol>
 <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5ZM9 4v13.5M15 6.5V20"/></symbol>
 </defs></svg>
@@ -34,17 +41,18 @@
 <main id="home" class="screen">
   <div class="top">
     <span class="purse" aria-label="Sprinkles"><i></i><b data-purse>0</b></span>
+    <button class="round call-in" id="invite" aria-label="Invite friends"><svg><use href="#i-invite"/></svg>Invite</button>
     <button class="round" id="open-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </div>
   <h1 id="logo" aria-label="Wobblum"></h1>
   <canvas id="stage" aria-hidden="true"></canvas>
   <button id="play" class="jb cherry big"></button>
   <div class="tiles">
-    <button class="jb pink tile wide" id="race"><svg><use href="#i-flag"/></svg><span>Race a friend<small>Two phones, or share one</small></span></button>
+    <button class="jb pink tile wide" id="race"><svg><use href="#i-flag"/></svg><span>Play with friends<small>Team up or race, by link</small></span></button>
     <button class="jb mango tile" id="daily"></button>
     <button class="jb lime tile" id="gift"></button>
     <button class="jb blue tile" id="open-map"><svg><use href="#i-map"/></svg><span>Levels</span></button>
-    <button class="jb grape tile" id="open-style"><svg><use href="#i-hat"/></svg><span>Dress up</span></button>
+    <button class="jb grape tile" id="open-style"><svg><use href="#i-shop"/></svg><span>Shop</span></button>
   </div>
   <button id="install" class="link" hidden></button>
 </main>
@@ -69,6 +77,9 @@
   <div id="rival" hidden><span>You</span><b id="score-me">0</b><div id="pips-me"></div><span>Friend</span><b id="score-them">0</b><div id="pips-them"></div></div>
   <p id="lesson" hidden></p>
   <div class="ring"><div id="board"></div><p id="call" class="call" aria-live="assertive"></p></div>
+  <div id="aids" aria-label="Helpers"></div>
+  <div id="pranks" hidden></div>
+  <div id="says" hidden></div>
   <footer class="tools">
     <button class="jb cream" id="undo"><svg><use href="#i-undo"/></svg>Undo</button>
     <button class="jb cream" id="reset"><svg><use href="#i-reset"/></svg>Restart</button>

@@ -1,8 +1,8 @@
 // Pure game rules and solver. No DOM, so the page, the worker and the tests share it.
 //
 // Level: { w, h, rocks:[[x,y]], rafts:[{c, cells:[[x,y]], x, y, axis?, anchor?}],
-//          gates:[{side:'L'|'R'|'T'|'B', at, len, c, tide?:0|1}], par }
-// A gate with c = ANY (rainbow) takes every colour.
+//          gates:[{side:'L'|'R'|'T'|'B', at, len, c, tide?:0|1, lock?:n}], par }
+// A gate with c = ANY (rainbow) takes every colour. A locked gate opens after `lock` departures and stays open.
 // State: { pos:[{x,y}|null], gone }   null = departed
 
 export const SIDES = { L: [-1, 0], R: [1, 0], T: [0, -1], B: [0, 1] };
@@ -11,7 +11,7 @@ const DIRS = Object.values(SIDES);
 
 export const start = level => ({ pos: level.rafts.map(r => ({ x: r.x, y: r.y })), gone: 0 });
 export const tideOf = state => state.gone % 2;
-export const isOpen = (gate, state) => gate.tide === undefined || gate.tide === tideOf(state);
+export const isOpen = (gate, state) => (gate.lock || 0) <= state.gone && (gate.tide === undefined || gate.tide === tideOf(state));
 export const isAnchored = (level, state, i) => (level.rafts[i].anchor || 0) > state.gone;
 export const isWon = state => state.pos.every(p => p === null);
 

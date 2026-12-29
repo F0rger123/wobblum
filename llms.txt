@@ -4,3 +4,4 @@
 - [Agent guide](https://raw.githubusercontent.com/F0rger123/wobblum/main/AGENTS.md): what to ask, set up, change and avoid
 - [README](https://raw.githubusercontent.com/F0rger123/wobblum/main/README.md): overview and screenshots
 - [Play](https://f0rger123.github.io/wobblum/)
+- [Android app](https://github.com/F0rger123/wobblum/releases/latest/download/wobblum.apk)

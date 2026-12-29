@@ -1,10 +1,11 @@
 // Self-updating, install help and reminders.
 import { PUSH_URL } from './config.js';
+import { app } from './native.js';
 import { persist, save } from './store.js';
 
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const canRemind = () => !!PUSH_URL && 'PushManager' in window && 'Notification' in window;
+export const canRemind = () => !!app || !!PUSH_URL && 'PushManager' in window && 'Notification' in window;
 
 /** Looks for a new release on launch, on return to the app, and every 20 minutes while open. */
 export async function keepFresh({ onUpdated, canReload }) {
@@ -35,6 +36,7 @@ export async function keepFresh({ onUpdated, canReload }) {
 const bytes = b64 => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 export async function setReminders(on) {
+  if (app) { save.push = on; persist(); app.remind(on); return; }
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (on) {

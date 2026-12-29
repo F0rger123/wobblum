@@ -1,12 +1,13 @@
-// Races: challenge links, live rooms between two phones, or two players sharing one screen.
+// Playing with friends: challenge links, live rooms (race, party, team) and two players sharing one screen.
 import { CAMPAIGN } from './levels.js';
-import { apply, isWon, start } from './engine.js';
+import { apply, isWon, reach, start } from './engine.js';
 import { Board } from './board.js';
 import { buzz, sound } from './feel.js';
 import { ROOMS_URL } from './config.js';
 import { connect } from './net.js';
-import { GOAL, ONLINE, SHARED, cleanCode, draw, hostWins, newCode, readChallenge, validCode } from './race-rules.js';
-import { persist, save } from './store.js';
+import { linkTo, send } from './native.js';
+import { GOAL, ONLINE, PRANKS, SAYINGS, SHARED, TEAM, cleanCode, draw, hostWins, newCode, ownersOf, readChallenge, validCode } from './race-rules.js';
+import { dayKey, persist, save } from './store.js';
 
 const $ = id => document.getElementById(id);
 const DONE = '<button class="jb cream" id="done">Main menu</button>';
@@ -18,7 +19,13 @@ const PROBLEM = {
   left: 'Your friend left, or the connection dropped.',
 };
 
-/** ui: { show, sheet, toast, home, screen, openTray(n, title), board, wobble } */
+const HOW = {
+  party: 'Every slurp earns a drop. Spend drops on pranks to mess with your friend.',
+  team: 'One tray, two phones. You move the bright jellies, your friend moves the veiled ones.',
+};
+const ASK = { race: 'Race me at Wobblum', party: 'Party race me at Wobblum, pranks included', team: 'Team up with me in Wobblum' };
+
+/** ui: { show, sheet, toast, home, screen, openTray(n, title, team), board, wobble, state(), put(state), invite } */
 export function setupRace(ui) {
   const { show, sheet, board } = ui;
   let r = null;   // the online match
@@ -41,13 +48,6 @@ export function setupRace(ui) {
 
   /* ---- Challenges: play a tray against the clock, then send it to a friend ---- */
   const timeOf = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${Math.floor(ms % 1000 / 100)}`; };
-  const linkTo = query => `${location.origin}${location.pathname}?${query}`;
-  async function send(button, text, url) {
-    try {
-      if (navigator.share) await navigator.share({ title: 'Wobblum', text, url });
-      else { await navigator.clipboard.writeText(`${text} ${url}`); button.textContent = 'Link copied'; }
-    } catch { /* closed the share sheet */ }
-  }
   function challenge(n = draw(ONLINE, solo?.n), beat = null) {
     clearInterval(solo?.tick);
     const mine = solo = { n, beat, live: false, tick: 0 };
@@ -88,6 +88,7 @@ export function setupRace(ui) {
   /* ---- Online ---- */
   function pips(id, gone, total) { $(id).innerHTML = Array.from({ length: total }, (_, k) => `<i class="${k < gone ? 'on' : ''}"></i>`).join(''); }
   function bar() {
+    if (r.mode === 'team') return;
     const total = CAMPAIGN[r.n].rafts.length;
     $('rival').hidden = false;
     $('score-me').textContent = r.score[0]; $('score-them').textContent = r.score[1];
@@ -96,14 +97,29 @@ export function setupRace(ui) {
   function round(n) {
     Object.assign(r, { n, phase: 'play', mine: null, theirs: null, gone: 0, theirGone: 0, live: false, judging: false });
     if (sheet.open) sheet.close();
-    ui.openTray(n, `Round ${r.score[0] + r.score[1] + 1}`);
+    const team = r.mode === 'team', first = !(r.score[0] + r.score[1]);
+    ui.openTray(n, team ? `Tray ${r.score[0] + 1} of ${GOAL}` : `Round ${r.score[0] + r.score[1] + 1}`, team);
     board.locked = true;
+    $('rival').hidden = team;
+    $('lesson').hidden = !first || !HOW[r.mode]; $('lesson').textContent = HOW[r.mode] || '';
+    if (team) {
+      const owners = ownersOf(CAMPAIGN[n]), me = r.host ? 0 : 1;
+      board.mine = i => owners[i] === me;
+      r.sent = r.acked = 0;
+      $('tide').hidden = false; $('tide').textContent = timeOf(r.spent || 0).slice(0, -2);
+    }
+    r.charge = 0; extras();
     bar();
-    countdown([$('call')], () => { board.locked = false; r.live = true; r.t0 = performance.now(); });
+    countdown([$('call')], () => {
+      if (!r || r.phase !== 'play') return;
+      board.locked = false; r.live = true; r.t0 = performance.now();
+      clearInterval(r.tick);
+      if (team) r.tick = setInterval(() => { if (r?.live) $('tide').textContent = timeOf((r.spent || 0) + performance.now() - r.t0).slice(0, -2); }, 250);
+    });
   }
   function deal() {
-    const n = draw(ONLINE, r.n);
-    r.link.send({ t: 'round', n, score: [r.score[1], r.score[0]] });
+    const n = draw(r.mode === 'team' ? TEAM : ONLINE, r.n);
+    r.link.send({ t: 'round', n, mode: r.mode, score: [r.score[1], r.score[0]] });
     round(n);
   }
   /** Only the host decides, after a beat, so a photo finish is judged on time and not on lag. */
@@ -119,12 +135,13 @@ export function setupRace(ui) {
     }, 500);
   }
   function ended(win, score) {
+    const team = r.mode === 'team';
     r.phase = 'rest'; r.live = false; r.score = score;
     clearTimeout(clock);
-    board.freeze();
+    board.calmDown(); board.freeze(); extras();
     bar();
     ui.wobble($(win ? 'score-me' : 'score-them'), 2);
-    $('call').className = 'call beat'; $('call').textContent = win ? 'Your round!' : 'Their round!';
+    $('call').className = 'call beat'; $('call').textContent = team ? 'Together!' : win ? 'Your round!' : 'Their round!';
     if (win) { sound('win'); buzz('win'); board.celebrate(); } else { sound('stuck'); buzz('stuck'); }
     clock = setTimeout(() => {
       if (!r) return;
@@ -134,49 +151,121 @@ export function setupRace(ui) {
   }
   function finish(win) {
     r.phase = 'final';
-    if (win) save.racesWon = (save.racesWon || 0) + 1;
-    reward(win ? 40 : 15);
+    const team = r.mode === 'team', best = team && (!save.teamBest || r.spent < save.teamBest);
+    if (best) save.teamBest = r.spent;
+    if (win && !team) save.racesWon = (save.racesWon || 0) + 1;
+    // The first live match of the day with a friend pays extra.
+    const extra = save.friendDay === dayKey() ? 0 : 50;
+    save.friendDay = dayKey();
+    const pay = (win ? 40 : 15) + extra;
+    reward(pay);
     sheet.dataset.stay = '1';
-    show(`<div class="won"><h2>${win ? 'You win the race!' : 'So close!'}</h2><p class="tallyup"><b>${r.score[0]}</b> to <b>${r.score[1]}</b></p>
-      <span class="purse earn"><i></i>+${win ? 40 : 15}</span>
-      <div class="acts"><button class="jb cherry big" id="again">Rematch</button>${DONE}</div></div>`, {
+    show(`<div class="won"><h2>${team ? 'What a team!' : win ? 'You win the race!' : 'So close!'}</h2><p class="tallyup">${team ? `<b>${timeOf(r.spent)}</b>` : `<b>${r.score[0]}</b> to <b>${r.score[1]}</b>`}</p>
+      ${team ? `<p>${best ? 'Your best time yet for three trays.' : `Your best is ${timeOf(save.teamBest)}.`}</p>` : ''}
+      <span class="purse earn"><i></i>+${pay}</span>${extra ? '<p>Includes 50 for playing with a friend today.</p>' : ''}
+      <div class="acts"><button class="jb cherry big" id="again">${team ? 'Go again' : 'Rematch'}</button>${DONE}</div></div>`, {
       done: () => sheet.close(),
       again: e => {
-        if (r.host) { r.score = [0, 0]; deal(); return; }
+        if (r.host) { r.score = [0, 0]; r.spent = 0; deal(); return; }
         r.link.send({ t: 'again' }); e.currentTarget.disabled = true; e.currentTarget.textContent = 'Asking...';
       },
     });
   }
+  function tidy() { clearInterval(r?.tick); r = null; extras(); board.mine = null; if (board.level) board.calmDown(); }
   function leave() {
     clearTimeout(clock); clearInterval(solo?.tick); solo = null;
     const link = r?.link;
-    r = null;
+    tidy();
     link?.close();
     $('rival').hidden = true; $('call').textContent = '';
     ui.home();
   }
   function trouble(why) {
     clearTimeout(clock);
-    r = null;
+    tidy();
     $('rival').hidden = true; $('call').textContent = '';
     ui.home();
     delete sheet.dataset.stay;
-    show(`<h2>${why === 'left' ? 'Race over' : 'Could not connect'}</h2><p>${PROBLEM[why]}</p><div class="acts"><button class="jb cherry" id="retry">Back to races</button>${DONE}</div>`, { retry: menu, done: () => sheet.close() });
+    show(`<h2>${why === 'left' ? 'Game over' : 'Could not connect'}</h2><p>${PROBLEM[why]}</p><div class="acts"><button class="jb cherry" id="retry">Back to friends</button>${DONE}</div>`, { retry: menu, done: () => sheet.close() });
   }
   const hear = m => {
     if (!r) return;
-    if (m.t === 'bye') { const { link } = r; r = null; link.close(); trouble('left'); }
+    if (m.t === 'bye') { const { link } = r; clearInterval(r.tick); r = null; link.close(); trouble('left'); }
+    else if (m.t === 'say') { sound('hello'); buzz('pick'); if (board.level && !$('game').hidden) board.say(SAYINGS[m.k]); }
+    else if (m.t === 'prank') { if (r.mode === 'party' && r.live) { board.prank(m.k); sound(m.k); buzz('goo'); } }
+    else if (m.t === 'tray') { if (!r.host && r.mode === 'team' && r.phase === 'play') follow(m); }
+    else if (m.t === 'move') { if (r.host && r.mode === 'team' && r.live) friendMoved(m); }
     else if (m.t === 'gone' && r.phase === 'play') { if (m.v > r.theirGone) sound('tick', m.v); r.theirGone = m.v; bar(); }
     else if (r.host) {
       if (m.t === 'done' && r.phase === 'play') { r.theirs = m.ms; judge(); }
-      if (m.t === 'again' && r.phase === 'final') { r.score = [0, 0]; deal(); }
+      if (m.t === 'again' && r.phase === 'final') { r.score = [0, 0]; r.spent = 0; deal(); }
     } else if (m.t === 'round') {
       if (!CAMPAIGN[m.n]) { leave(); ui.toast('Your friend has a newer version. Reopen Wobblum to update.'); return; }
-      r.score = m.score; round(m.n);
-    } else if (m.t === 'end' && r.phase === 'play') ended(m.win, m.score);
+      r.score = m.score; r.mode = m.mode; if (!(m.score[0] + m.score[1])) r.spent = 0; round(m.n);
+    } else if (m.t === 'end' && r.phase === 'play') { if (m.ms) r.spent = m.ms; ended(m.win, m.score); }
   };
-  function link(host, code, onReady) {
-    const mine = r = { host, code, phase: 'wait', score: [0, 0], n: -1 };
+  /* ---- Shared trays. The host's tray is the real one; the guest moves at once and is corrected if needed. ---- */
+  const pack = state => state.pos.map(p => (p ? p.y * CAMPAIGN[r.n].w + p.x : -1));
+  const spot = k => (k < 0 ? 'out' : { x: k % CAMPAIGN[r.n].w, y: Math.floor(k / CAMPAIGN[r.n].w) });
+  const tell = i => r.link.send({ t: 'tray', i, ack: r.acked, pos: pack(ui.state()) });
+  function move(i, to) {
+    if (!r?.live) return;
+    sound(to === 'out' ? 'slurp' : 'drop');
+    ui.put(apply(ui.state(), i, to));
+    if (r.host) tell(i); else { r.sent++; r.link.send({ t: 'move', i, to: to === 'out' ? -1 : to.y * CAMPAIGN[r.n].w + to.x }); }
+  }
+  function friendMoved({ i, to }) {
+    const level = CAMPAIGN[r.n], state = ui.state(), go = spot(to);
+    r.acked++;
+    const can = level.rafts[i] && state.pos[i] && ownersOf(level)[i] === 1 && reach(level, state, i);
+    if (can && (go === 'out' ? can.gate >= 0 : can.spots.some(s => s.x === go.x && s.y === go.y))) {
+      if (go === 'out') board.away(i, state);
+      sound(go === 'out' ? 'slurp' : 'drop');
+      const next = apply(state, i, go);
+      // Tell the guest first: clearing the tray moves straight on to the result.
+      r.link.send({ t: 'tray', i, ack: r.acked, pos: pack(next) });
+      ui.put(next);
+    } else tell(i);
+  }
+  function follow(m) {
+    // Older than a move still on its way, so the host's next message will settle it.
+    if (m.ack < r.sent) return;
+    const now = ui.state(), level = CAMPAIGN[r.n];
+    if (m.pos.length !== level.rafts.length || pack(now).join() === m.pos.join()) return;
+    const pos = m.pos.map(k => (k < 0 ? null : spot(k)));
+    if (now.pos[m.i] && !pos[m.i]) { board.away(m.i, now); sound('slurp'); } else sound('drop');
+    if (r.live) board.locked = false;
+    ui.put({ pos, gone: pos.filter(p => !p).length });
+  }
+
+  /* ---- Pranks and quick words ---- */
+  $('says').innerHTML = SAYINGS.map((s, k) => `<button data-k="${k}">${s}</button>`).join('');
+  $('says').onclick = e => {
+    const k = e.target.dataset.k, now = performance.now();
+    if (k === undefined || !r || now - (r.spoke || -1e4) < 700) return;
+    r.spoke = now; r.link.send({ t: 'say', k: Number(k) }); sound('hello'); ui.wobble(e.target, 1);
+  };
+  const ICONS = { goo: '<path d="M4 9c0-8 16-8 16 0v5c0 3-3 3-3 0 0-2-3-2-3 0v4c0 3-4 3-4 0v-3c0-2-3-2-3 0s-3 2-3-1Z"/>', ice: '<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/>', turn: '<path d="M7 20V6L3 10M7 6l4 4M17 4v14l4-4M17 18l-4-4"/>' };
+  $('pranks').innerHTML = `<span id="charge"></span>${Object.entries(PRANKS).map(([k, p]) => `<button data-k="${k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${p.name}<small>${p.cost}</small></button>`).join('')}`;
+  $('pranks').onclick = e => {
+    const k = e.target.closest('button')?.dataset.k;
+    if (!k || !r?.live) return;
+    if (r.charge < PRANKS[k].cost) { sound('stuck'); buzz('stuck'); return; }
+    r.charge -= PRANKS[k].cost; extras();
+    r.link.send({ t: 'prank', k }); sound(k); buzz('goo');
+    board.say({ goo: 'Splat!', ice: 'Brrr!', turn: 'Whoops!' }[k], undefined, undefined, 54);
+  };
+  function extras() {
+    const on = !!r && r.phase !== 'wait';
+    $('says').hidden = !on;
+    $('pranks').hidden = !on || r.mode !== 'party';
+    $('charge').innerHTML = [1, 2, 3, 4].map(k => `<i class="${k <= (r?.charge || 0) ? 'on' : ''}"></i>`).join('');
+    $('charge').setAttribute('aria-label', `${r?.charge || 0} drops`);
+    for (const b of $('pranks').querySelectorAll('button')) b.classList.toggle('dim', (r?.charge || 0) < PRANKS[b.dataset.k].cost);
+  }
+
+  function link(host, code, onReady, mode = 'race') {
+    const mine = r = { host, code, mode, spent: 0, charge: 0, phase: 'wait', score: [0, 0], n: -1 };
     mine.link = connect({
       code, host, onReady,
       onJoin: () => { if (r === mine) { sound('thaw'); buzz('win'); if (host) setTimeout(() => { if (r === mine) deal(); }, 500); } },
@@ -184,18 +273,18 @@ export function setupRace(ui) {
       onLost: why => { if (r === mine) trouble(why); },
     });
   }
-  function make() {
+  function make(mode) {
     const code = newCode();
     show('<h2>Making a room</h2><p>One moment.</p>');
     link(true, code, () => {
       if (r?.phase !== 'wait') return;
-      show(`<h2>Room ready</h2><p>Send the link or read out the code, then come back to this screen. The race starts when your friend joins.</p>
+      show(`<h2>Room ready</h2><p>Send the link or read out the code, then come back to this screen. It starts when your friend joins.</p>
         <p class="code" aria-label="Room code ${[...code].join(' ')}">${code}</p>
         <div class="acts"><button class="jb cherry big" id="send">Send link</button><button class="jb cream" id="done">Cancel</button></div>`, {
         done: () => sheet.close(),
-        send: e => send(e.currentTarget, `Race me at Wobblum. Room ${code}:`, linkTo(`race=${code}`)),
+        send: e => send(e.currentTarget, `${ASK[mode]}. Room ${code}:`, linkTo(`race=${code}`)),
       });
-    });
+    }, mode);
   }
   function join(code) {
     show(`<h2>Joining ${code}</h2><p>Finding your friend. They need Wobblum open on their room screen.</p><div class="acts"><button class="jb cream" id="done">Cancel</button></div>`, { done: () => sheet.close() });
@@ -215,11 +304,13 @@ export function setupRace(ui) {
     box.focus();
   }
   function menu() {
-    show(`<h2>Race a friend</h2><p>Same tray for both of you. Fastest wins.</p>
-      <div class="acts"><button class="jb cherry big" id="dare">Send a challenge<small>Set a time, text it to a friend</small></button>
-      <button class="jb lime big" id="share">Share this screen<small>Two players, one phone, first to ${GOAL}</small></button>
-      ${ROOMS_URL ? '<button class="jb grape big" id="make">Live room<small>Both phones at once, first to 3</small></button><button class="jb blue" id="ask">Join with a code</button>' : ''}</div>
-      ${ROOMS_URL ? `<p class="fine">${save.racesWon ? `Live races won: ${save.racesWon}. ` : ''}Live rooms connect the two phones directly, so race people you know.</p>` : ''}`, { dare: () => challenge(), make, ask, share: () => { sheet.close(); duel(); } });
+    const card = (id, color, name, note) => `<button class="jb ${color} mode" id="${id}"><span>${name}<small>${note}</small></span></button>`;
+    show(`<h2>Play with friends</h2>
+      ${ROOMS_URL ? `<h3>Live, on two phones</h3><div class="modes">${card('team', 'lime', 'Team up', 'Solve one tray together')}${card('party', 'pink', 'Party race', 'Goo, freeze and flip them')}${card('race-live', 'cherry', 'Race', `Same tray, first to ${GOAL}`)}${card('ask', 'cream', 'Join', 'Type a room code')}</div>` : ''}
+      <h3>Any time</h3><div class="modes">${card('dare', 'mango', 'Challenge', 'Set a time, send the link')}${card('share', 'blue', 'One phone', 'Two players, one screen')}</div>
+      <div class="acts"><button class="jb grape" id="invite-too">Invite friends to Wobblum</button></div>
+      ${ROOMS_URL ? `<p class="fine">${save.racesWon ? `Live races won: ${save.racesWon}. ` : ''}Live rooms connect the two phones directly, so play with people you know.</p>` : ''}`,
+    { team: () => make('team'), party: () => make('party'), 'race-live': () => make('race'), ask, dare: () => challenge(), share: () => { sheet.close(); duel(); }, 'invite-too': ui.invite });
   }
   sheet.addEventListener('close', () => {
     // Backing out of a waiting room or the final score ends the match.
@@ -286,15 +377,23 @@ export function setupRace(ui) {
 
   return {
     /** The puzzle screen reports progress here while racing. */
-    progress(gone) { if (r?.phase === 'play' && gone !== r.gone) { r.gone = gone; r.link.send({ t: 'gone', v: gone }); bar(); } },
+    progress(gone) { if (r?.phase === 'play' && r.mode !== 'team' && gone !== r.gone) { if (gone > r.gone) { r.charge = Math.min(4, r.charge + 1); extras(); } r.gone = gone; r.link.send({ t: 'gone', v: gone }); bar(); } },
     cleared() {
       if (solo?.live) { timed(); return; }
       if (!r?.live) return;
+      if (r.mode === 'team') {
+        // Only the host calls it, once the last slurp has been seen.
+        if (!r.host) return;
+        const mine = r;
+        r.live = false; r.spent += Math.round(performance.now() - r.t0);
+        setTimeout(() => { if (r !== mine) return; const s = r.score[0] + 1; r.link.send({ t: 'end', win: true, score: [s, s], ms: r.spent }); ended(true, [s, s]); }, 900);
+        return;
+      }
       r.live = false; r.mine = Math.round(performance.now() - r.t0);
       r.link.send({ t: 'done', ms: r.mine });
       if (r.host) judge();
     },
-    leave,
+    leave, move,
     invited(text) { const code = cleanCode(text); if (ROOMS_URL && validCode(code)) join(code); else menu(); },
     dared(text) { const c = readChallenge(text); if (c) dared(c.n, c.ms); else menu(); },
   };

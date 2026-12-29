@@ -184,7 +184,7 @@ export class Jelly {
     return [this.px + this.cx + lx * (1 + this.a) + ly * this.sh + this.qx + ex, this.py + this.cy + ly * (1 - this.a * 0.85) + lx * this.sh * 0.5 + this.qy + ey];
   }
 
-  draw(ctx, { t = 0, topping, mood = 'calm', look = [0, 0], glow = 0, shadow = true } = {}) {
+  draw(ctx, { t = 0, topping, skin, mood = 'calm', look = [0, 0], glow = 0, shadow = true } = {}) {
     const F = FLAVORS[this.c], U = this.U, x = this.px, y = this.py, [l, top, r, bot] = this.box;
     if (shadow) {
       ctx.save(); ctx.translate(0, U * 0.1); this.path(ctx); ctx.fillStyle = 'rgb(10 2 24 / .42)'; ctx.fill(); ctx.restore();
@@ -211,6 +211,7 @@ export class Jelly {
         ctx.beginPath(); ctx.arc(bx, by, U * (0.018 + v * 0.022), 0, 7); ctx.fill();
       }
     });
+    if (skin && SKINS[skin]) { ctx.save(); SKINS[skin].draw(ctx, this, F, t); ctx.restore(); }
     if (glow) { ctx.fillStyle = `rgb(255 255 255 / ${glow})`; ctx.fillRect(x + l - U, y + top - U, r - l + 2 * U, bot - top + 2 * U); }
     ctx.restore();
 
@@ -271,8 +272,58 @@ export const TOPPINGS = {
   pirate: { name: 'Pirate hat', price: 600, draw: c => { shape(c, 'M-38 4Q-30-12-20-14-14-40 0-40 14-40 20-14 30-12 38 4 0-10-38 4Z', '#3a3a4a'); shape(c, 'M6-24A6 6 0 1 1-6-24 6 6 0 1 1 6-24Z', '#fff', null); shape(c, 'M-10-12 10-18M-10-18 10-12', 'transparent', '#fff', 3.5); } },
   phones: { name: 'Headphones', price: 700, draw: c => { shape(c, 'M-34 24Q-38-14 0-15 38-14 34 24', 'transparent', '#2b1a3d', 8); shape(c, 'M-42 14H-29V36H-42ZM29 14H42V36H29Z', '#ff3f58'); } },
   propeller: { name: 'Propeller cap', price: 800, draw: c => { shape(c, 'M-24 5Q-24-22 0-22 24-22 24 5Q0 11-24 5Z', '#ffd23f'); shape(c, 'M-8 7Q-10-14 0-22 10-14 8 7Z', '#ff3f58'); shape(c, 'M0-22V-32', 'transparent', '#2b1a3d', 4); shape(c, 'M0-32Q-16-42-28-32-14-26 0-32 16-42 28-32 14-26 0-32Z', '#35c4ff', '#2b1a3d', 3); } },
+  wizard: { name: 'Wizard hat', price: 850, draw: c => { shape(c, 'M-34 4Q0-10 34 4 0 16-34 4Z', '#6b3fd6'); shape(c, 'M-20 0Q-8-22 6-50L10-32Q14-14 20 0 0 6-20 0Z', '#8d5bff'); shape(c, 'M-2-16 1-9 8-8 3-4 4 3-2-1-8 3-7-4-12-8-5-9Z', '#ffdf5e', null); } },
+  donut: { name: 'Donut', price: 900, draw: c => { shape(c, 'M32-8A32 15 0 1 1-32-8 32 15 0 1 1 32-8Z', '#ffd9a0'); shape(c, 'M30-13Q30-1 20-4 12 4 2-2-8 5-16-3-30-1-30-13-22-26 0-26 22-26 30-13Z', '#ff8fd0', null); shape(c, 'M10-13A10 4 0 1 1-10-13 10 4 0 1 1 10-13Z', '#5b3a80', null); shape(c, 'M-22-14-17-17M16-8 21-10M-4-21 2-22M20-18 24-15', 'transparent', '#fff', 3.5); } },
+  frog: { name: 'Frog hat', price: 950, draw: c => { shape(c, 'M-30 8Q-32-20 0-20 32-20 30 8 0-2-30 8Z', '#6fd63a'); for (const k of [-1, 1]) { c.save(); c.translate(k * 17, -22); shape(c, 'M10 0A10 10 0 1 1-10 0 10 10 0 1 1 10 0Z', '#a9f07a'); shape(c, 'M5 0A5 5 0 1 1-5 0 5 5 0 1 1 5 0Z', '#2b1a3d', null); c.restore(); } } },
   unicorn: { name: 'Unicorn horn', price: 1000, draw: c => { shape(c, 'M-11 3 2-46 13 3Q1 9-11 3Z', '#ffe9fb'); shape(c, 'M-8-6 11-13M-5-18 7-25', 'transparent', '#c986ff', 4); shape(c, 'M-30 8Q-28-10-13-8-14 4-30 8Z', '#8fe3ff'); } },
   crown: { name: 'Crown', price: 0, gift: true, draw: c => { shape(c, 'M-26 6-30-24-13-10 0-32 13-10 30-24 26 6Z', '#ffcf2e'); shape(c, 'M5-6A5 5 0 1 1-5-6 5 5 0 1 1 5-6Z', '#ff3f58', '#2b1a3d', 2.5); } },
+};
+const chance = n => { const h = Math.sin(n * 12.9898) * 43758.5453; return h - Math.floor(h); };
+/** Finishes sit inside the jelly, faint enough that its color and mark stay clear. */
+export const SKINS = {
+  glitter: { name: 'Glitter', price: 200, draw(c, j, F, t) {
+    c.fillStyle = '#fff';
+    j.cells.forEach(([x, y], i) => { for (let k = 0; k < 9; k++) {
+      const s = i * 31 + k * 7 + j.seed, [a, b] = j.warp((x + chance(s)) * j.U, (y + chance(s + 3)) * j.U), r = j.U * (0.02 + 0.05 * Math.max(0, Math.sin(t * 2.4 + s * 9)));
+      c.beginPath(); c.moveTo(a, b - r); c.quadraticCurveTo(a, b, a + r, b); c.quadraticCurveTo(a, b, a, b + r); c.quadraticCurveTo(a, b, a - r, b); c.quadraticCurveTo(a, b, a, b - r); c.fill();
+    } });
+  } },
+  soda: { name: 'Soda pop', price: 300, draw(c, j, F, t) {
+    c.strokeStyle = 'rgb(255 255 255 / .75)'; c.lineWidth = j.U * 0.018;
+    j.cells.forEach(([x, y], i) => { for (let k = 0; k < 5; k++) {
+      const s = i * 17 + k * 5 + j.seed, up = (chance(s) + t * (0.18 + chance(s + 1) * 0.2)) % 1, [a, b] = j.warp((x + 0.12 + chance(s + 2) * 0.76 + Math.sin(t * 3 + s) * 0.02) * j.U, (y + 1 - up) * j.U);
+      c.globalAlpha = Math.sin(up * Math.PI); c.beginPath(); c.arc(a, b, j.U * (0.025 + chance(s + 4) * 0.04), 0, 7); c.stroke();
+    } });
+  } },
+  candy: { name: 'Candy stripe', price: 400, draw(c, j) {
+    c.strokeStyle = 'rgb(255 255 255 / .3)'; c.lineWidth = j.U * 0.13;
+    const [l, top, r, b] = j.box;
+    for (let q = l - (b - top); q < r; q += j.U * 0.34) { c.beginPath(); c.moveTo(...j.warp(q, b)); c.lineTo(...j.warp(q + b - top, top)); c.stroke(); }
+  } },
+  marble: { name: 'Marble', price: 550, draw(c, j, F) {
+    c.lineCap = 'round';
+    for (const [x, y] of j.cells) for (const [col, w, o] of [[`${F.deep}66`, 0.07, 0], ['rgb(255 255 255 / .55)', 0.045, 0.1]]) {
+      c.strokeStyle = col; c.lineWidth = j.U * w; c.beginPath();
+      c.moveTo(...j.warp((x - 0.05) * j.U, (y + 0.3 + o) * j.U)); c.bezierCurveTo(...j.warp((x + 0.35) * j.U, (y - 0.1 + o) * j.U), ...j.warp((x + 0.6) * j.U, (y + 0.9 + o) * j.U), ...j.warp((x + 1.05) * j.U, (y + 0.55 + o) * j.U)); c.stroke();
+    }
+  } },
+  galaxy: { name: 'Galaxy', price: 900, draw(c, j, F, t) {
+    const [l, top, r, b] = j.box, g = c.createLinearGradient(j.px + l, j.py + top, j.px + r, j.py + b);
+    g.addColorStop(0, `${F.ink}00`); g.addColorStop(0.5, `${F.ink}88`); g.addColorStop(1, `${F.ink}00`);
+    c.fillStyle = g; c.fillRect(j.px + l - j.U, j.py + top - j.U, r - l + 2 * j.U, b - top + 2 * j.U);
+    j.cells.forEach(([x, y], i) => { for (let k = 0; k < 12; k++) {
+      const s = i * 41 + k * 3 + j.seed, [a, d] = j.warp((x + chance(s)) * j.U, (y + chance(s + 5)) * j.U);
+      c.globalAlpha = 0.45 + 0.5 * Math.sin(t * 3 + s * 5); c.fillStyle = k % 4 ? '#fff' : '#ffe98a'; c.beginPath(); c.arc(a, d, j.U * (0.012 + chance(s + 8) * 0.018), 0, 7); c.fill();
+    } });
+  } },
+};
+/** What flies out when a mouth slurps. Drawn 20 units across. */
+export const SPLASHES = {
+  hearts: { name: 'Hearts', price: 180, art: [P('M0 9C-14-2-8-11 0-5 8-11 14-2 0 9Z')] },
+  stars: { name: 'Stars', price: 260, art: [P('M0-11 3-4 11-3 5 2 7 10 0 5-7 10-5 2-11-3-3-4Z')] },
+  confetti: { name: 'Confetti', price: 340, art: [P('M-8-3H8V3H-8Z'), P('M0-7 7 6H-7Z'), P('M-5-5H5V5H-5Z')], colors: ['#ff3f58', '#ffa41c', '#2ea8ff', '#a765ff', '#6fd63a', '#ffcf2e'] },
+  notes: { name: 'Music notes', price: 420, art: [P('M-2 6A4 3.4 0 1 1-6 3L-3 3V-10L8-13V3A4 3.4 0 1 1 4 0H5V-7L0-6V6Z')] },
+  donuts: { name: 'Donuts', price: 650, art: [P('M10 0A10 10 0 1 1-10 0 10 10 0 1 1 10 0ZM-4 0A4 4 0 1 0 4 0 4 4 0 1 0-4 0Z')], colors: ['#ff8fd0', '#ffd9a0', '#a9663a', '#fff6dc'] },
 };
 export const TRAYS = {
   plum: { name: 'Plum', price: 0, rim: '#5b3a80', rim2: '#7d57a8', bed: '#2b1a3d', dip: '#3a2552' },
@@ -282,5 +333,7 @@ export const TRAYS = {
   rose: { name: 'Rose', price: 350, rim: '#b93b6c', rim2: '#e0668f', bed: '#4a0f2b', dip: '#61193b' },
   mint: { name: 'Mint', price: 450, rim: '#3aa57a', rim2: '#6fd0a5', bed: '#0d3b2c', dip: '#154d3b' },
   midnight: { name: 'Midnight', price: 550, rim: '#2f3f9e', rim2: '#5a6ce0', bed: '#0e1440', dip: '#182054' },
+  peach: { name: 'Peach', price: 700, rim: '#ff8f6b', rim2: '#ffc0a3', bed: '#5a2015', dip: '#702c1f' },
+  neon: { name: 'Neon', price: 900, rim: '#17171f', rim2: '#3dff9e', bed: '#08080c', dip: '#14141f' },
   gold: { name: 'Gold', price: 1200, rim: '#d99a00', rim2: '#ffe07a', bed: '#3d2600', dip: '#523500' },
 };

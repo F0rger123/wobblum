@@ -3,3 +3,5 @@ node_modules/
 .wrangler/
 .dev.vars
 tools/.pool.json
+android/out/
+android/key/

@@ -11,6 +11,16 @@ export const validCode = code => new RegExp(`^[${LETTERS}]{5}$`).test(code);
 const fair = CAMPAIGN.map((_, n) => n).filter(n => !CAMPAIGN[n].gates.some(g => g.tide !== undefined));
 export const ONLINE = fair.filter(n => CAMPAIGN[n].par >= 5 && CAMPAIGN[n].par <= 13);
 export const SHARED = fair.filter(n => CAMPAIGN[n].w <= 5 && CAMPAIGN[n].h <= 6 && CAMPAIGN[n].par >= 4 && CAMPAIGN[n].par <= 11);
+/** Team trays: jellies are shared out by color, the host taking the first color seen, the guest the second, and so on. */
+export function ownersOf(level) {
+  const seen = [];
+  return level.rafts.map(r => { if (!seen.includes(r.c)) seen.push(r.c); return seen.indexOf(r.c) % 2; });
+}
+export const TEAM = fair.filter(n => { const o = ownersOf(CAMPAIGN[n]), guest = o.filter(Boolean).length; return CAMPAIGN[n].par >= 7 && CAMPAIGN[n].par <= 14 && Math.min(guest, o.length - guest) >= 3; });
+export const MODES = ['race', 'party', 'team'];
+/** Party pranks and what they cost in slurps. */
+export const PRANKS = { goo: { name: 'Goo', cost: 1 }, ice: { name: 'Freeze', cost: 2 }, turn: { name: 'Flip', cost: 2 } };
+export const SAYINGS = ['Your turn!', 'Nice!', 'Help!', 'Hurry!', 'Haha!'];
 export const draw = (from, last) => { let n; do n = from[Math.floor(Math.random() * from.length)]; while (n === last); return n; };
 
 /** Did the host win? Times are in ms, null when that side has not finished. */
@@ -24,15 +34,20 @@ export function readChallenge(text) {
 }
 /** Checks a message from the other phone. Returns null for anything unexpected. */
 export function readMessage(text) {
-  if (typeof text !== 'string' || text.length > 200) return null;
+  if (typeof text !== 'string' || text.length > 400) return null;
   let m;
   try { m = JSON.parse(text); } catch { return null; }
   const score = s => Array.isArray(s) && s.length === 2 && s.every(v => whole(v, GOAL));
   switch (m?.t) {
-    case 'round': return whole(m.n, 1e5) && score(m.score) ? { t: 'round', n: m.n, score: m.score } : null;
+    case 'round': return whole(m.n, 1e5) && score(m.score) ? { t: 'round', n: m.n, score: m.score, mode: MODES.includes(m.mode) ? m.mode : 'race' } : null;
     case 'gone': return whole(m.v, 99) ? { t: 'gone', v: m.v } : null;
     case 'done': return whole(m.ms, 36e5) ? { t: 'done', ms: m.ms } : null;
-    case 'end': return typeof m.win === 'boolean' && score(m.score) ? { t: 'end', win: m.win, score: m.score } : null;
+    case 'end': return typeof m.win === 'boolean' && score(m.score) ? { t: 'end', win: m.win, score: m.score, ms: whole(m.ms, 36e5) ? m.ms : 0 } : null;
+    case 'prank': return Object.hasOwn(PRANKS, m.k) ? { t: 'prank', k: m.k } : null;
+    case 'say': return whole(m.k, SAYINGS.length - 1) ? { t: 'say', k: m.k } : null;
+    // Shared trays. Squares are numbered across then down; -1 means out through a mouth.
+    case 'move': return whole(m.i, 19) && whole(m.to + 1, 99) ? { t: 'move', i: m.i, to: m.to } : null;
+    case 'tray': return whole(m.i, 19) && whole(m.ack, 1e6) && Array.isArray(m.pos) && m.pos.length <= 20 && m.pos.every(v => whole(v + 1, 99)) ? { t: 'tray', i: m.i, ack: m.ack, pos: m.pos } : null;
     case 'again': case 'bye': return { t: m.t };
     default: return null;
   }

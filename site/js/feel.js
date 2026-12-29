@@ -1,7 +1,7 @@
 // Touch and sound. Every sound is synthesised here, so there is nothing to download.
 import { save } from './store.js';
 
-const PATTERNS = { tick: 7, pick: 12, bump: 16, stuck: [18, 40, 18], slurp: [10, 24, 14, 24, 34], thaw: [8, 20, 8, 20, 22], win: [20, 50, 20, 50, 60], ui: 8, coin: [8, 30, 14] };
+const PATTERNS = { tick: 7, pick: 12, bump: 16, stuck: [18, 40, 18], slurp: [10, 24, 14, 24, 34], thaw: [8, 20, 8, 20, 22], win: [20, 50, 20, 50, 60], ui: 8, coin: [8, 30, 14], combo: [12, 18, 20, 18, 30], goo: [40, 30, 60] };
 let tap = null;
 
 /**
@@ -34,8 +34,11 @@ export function rig(ctx) {
   const n = ctx.sampleRate * 0.55, ir = ctx.createBuffer(2, n, ctx.sampleRate), hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.5; }
   const h = hiss.getChannelData(0); for (let i = 0; i < h.length; i++) h[i] = Math.random() * 2 - 1;
-  room.buffer = ir; wet.gain.value = 0.16;
-  out.connect(lim); out.connect(wet).connect(room).connect(lim); lim.connect(ctx.destination);
+  room.buffer = ir; wet.gain.value = 0.2;
+  out.connect(lim); out.connect(wet).connect(room).connect(lim); // A gentle rounding of the very top, so stacked sounds never crackle.
+  const soft = ctx.createWaveShaper(); soft.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = (i / 1024 - 1) * 2, a = Math.abs(x); return Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.36 * Math.tanh((a - 0.6) / 0.36)); });
+  const half = ctx.createGain(); half.gain.value = 0.5;
+  lim.connect(half).connect(soft).connect(ctx.destination);
   return { ctx, out, hiss };
 }
 
@@ -80,22 +83,57 @@ function mallet(r, f, at, peak = 0.22) {
 }
 const note = n => 261.63 * 2 ** ((Math.floor(n / 5) * 12 + [0, 2, 4, 7, 9][n % 5]) / 12);
 
+/** A soft low body under a sound, so it lands instead of just beeping. */
+function thump(r, from, to, at, len, peak) {
+  const t = r.ctx.currentTime + at, o = r.ctx.createOscillator();
+  o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len * 0.7);
+  o.connect(env(r, at, len, peak, 0.004)); o.start(t); o.stop(t + len + 0.02);
+}
+/** Instruments for the tunes a slurp plays. Sold in the shop. */
+const tones = (r, at, list) => { const t = r.ctx.currentTime + at; for (const [type, f, vol, len, attack = 0.004] of list) { const o = r.ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(env(r, at, len, vol, attack)); o.start(t); o.stop(t + len + 0.02); } };
+export const VOICES = {
+  box: { name: 'Music box', price: 250, play: (r, f, at, v) => tones(r, at, [['sine', f * 2, v * 0.8, 1.1], ['sine', f * 6.27, v * 0.16, 0.25], ['sine', f * 4, v * 0.2, 0.6]]) },
+  harp: { name: 'Harp', price: 350, play: (r, f, at, v) => tones(r, at, [['triangle', f, v * 1.1, 0.9], ['sine', f * 2, v * 0.4, 0.5], ['triangle', f * 3.01, v * 0.1, 0.16]]) },
+  arcade: { name: 'Arcade', price: 450, play: (r, f, at, v) => { tones(r, at, [['square', f, v * 0.3, 0.09]]); tones(r, at + 0.07, [['square', f * 1.5, v * 0.3, 0.16]]); } },
+  bells: { name: 'Glass bells', price: 600, play: (r, f, at, v) => tones(r, at, [['sine', f, v * 0.6, 1.4], ['sine', f * 2.76, v * 0.35, 0.9], ['sine', f * 5.4, v * 0.14, 0.4]]) },
+  choir: { name: 'Jelly choir', price: 800, play: (r, f, at, v) => tones(r, at, [['triangle', f * 0.997, v * 0.7, 0.55, 0.05], ['triangle', f * 1.004, v * 0.7, 0.55, 0.05], ['sine', f * 2, v * 0.35, 0.45, 0.07], ['sine', f / 2, v * 0.4, 0.5, 0.04]]) },
+};
+const sing = (r, f, at, v = 0.2) => (VOICES[save.voice] ? VOICES[save.voice].play(r, f, at, v) : mallet(r, f, at, v));
+
 export const SOUNDS = {
-  tick: (r, n) => { bloop(r, 250 + (n % 5) * 22, 0, 0.07, 0.17, 1.5); squish(r, 1100, 600, 0, 0.05, 0.05); },
-  pick: r => { bloop(r, 210, 0, 0.14, 0.42, 2.1); squish(r, 700, 1700, 0, 0.09, 0.1); },
-  drop: r => { boing(r, 170, 0, 0.34, 0.5); squish(r, 1300, 380, 0, 0.12, 0.13); },
-  bump: r => { boing(r, 125, 0, 0.26, 0.55, 0.24, 17); squish(r, 900, 260, 0, 0.13, 0.18, 3); },
+  // Dragging runs up and down a scale, one note per square.
+  tick: (r, n) => { const k = n % 16, up = k < 8 ? k : 15 - k; bloop(r, note(up) * 0.5, 0, 0.08, 0.16, 1.4); mallet(r, note(up + 5), 0, 0.035); squish(r, 1100, 600, 0, 0.05, 0.05); },
+  pick: r => { bloop(r, 210, 0, 0.14, 0.4, 2.1); squish(r, 700, 1900, 0, 0.1, 0.12); thump(r, 170, 110, 0, 0.08, 0.2); },
+  drop: r => { thump(r, 165, 62, 0, 0.2, 0.55); boing(r, 170, 0.01, 0.34, 0.36); squish(r, 1500, 340, 0, 0.12, 0.2, 2.5); },
+  bump: r => { thump(r, 130, 58, 0, 0.17, 0.45); boing(r, 125, 0, 0.26, 0.4, 0.24, 17); squish(r, 900, 260, 0, 0.13, 0.18, 3); },
   stuck: r => { mallet(r, 1250, 0, 0.12); mallet(r, 1130, 0.08, 0.1); squish(r, 5200, 3600, 0, 0.07, 0.05, 2); },
-  slurp: r => { squish(r, 420, 2900, 0, 0.36, 0.95, 5, 31); boing(r, 260, 0.02, 0.34, 0.26, 0.3, 22); },
-  // Each jelly eaten in a puzzle plays the next note up.
-  gulp: (r, n) => { bloop(r, note(n) * 0.75, 0, 0.2, 0.42, 1.9); mallet(r, note(n + 5), 0.05, 0.2); squish(r, 2200, 500, 0, 0.09, 0.2, 2); },
-  thaw: r => { for (let k = 0; k < 9; k++) mallet(r, 1500 + Math.random() * 2200, k * 0.028, 0.07); squish(r, 6500, 2400, 0, 0.22, 0.16, 1.2); bloop(r, 300, 0.12, 0.2, 0.25, 2); },
-  night: r => [7, 5, 3].forEach((n, k) => mallet(r, note(n), k * 0.09, 0.1)),
-  day: r => [3, 5, 7].forEach((n, k) => mallet(r, note(n), k * 0.09, 0.1)),
-  undo: r => bloop(r, 420, 0, 0.15, 0.22, 0.5),
-  ui: r => { bloop(r, 330, 0, 0.09, 0.2, 1.7); squish(r, 900, 1800, 0, 0.05, 0.06); },
+  // Each slurp in a row is pulled a little higher.
+  slurp: (r, n) => { const up = 1 + Math.min(n, 8) * 0.07; squish(r, 420 * up, 3000 * up, 0, 0.38, 0.95, 5, 31); squish(r, 260, 1500 * up, 0.03, 0.34, 0.3, 9, 47); boing(r, 260 * up, 0.02, 0.36, 0.26, 0.3, 22); },
+  // Then a deep swallow, a wet pop, and the next note of the tune.
+  gulp: (r, n) => { thump(r, 210, 48, 0, 0.26, 0.75); bloop(r, note(n) * 0.75, 0, 0.2, 0.36, 1.9); squish(r, 2600, 420, 0, 0.1, 0.3, 1.6); sing(r, note(n + 5), 0.05, 0.22); sing(r, note(n + 7), 0.11, 0.1); },
+  combo: (r, n) => { const k = Math.min(n, 8); for (let q = 0; q <= k; q++) sing(r, note(5 + q + Math.floor(k / 2)), 0.1 + q * 0.045, 0.13); squish(r, 3000, 9000, 0.1, 0.1 + k * 0.05, 0.07, 1); },
+  thaw: r => { for (let k = 0; k < 9; k++) mallet(r, 1500 + Math.random() * 2200, k * 0.028, 0.07); squish(r, 6500, 2400, 0, 0.22, 0.16, 1.2); thump(r, 240, 90, 0.1, 0.16, 0.3); bloop(r, 300, 0.12, 0.2, 0.25, 2); },
+  unlock: r => { mallet(r, 2100, 0, 0.1); squish(r, 3800, 3000, 0.05, 0.03, 0.25, 2); thump(r, 320, 160, 0.06, 0.08, 0.3); [5, 7, 9].forEach((n, k) => sing(r, note(n), 0.13 + k * 0.06, 0.16)); },
+  night: r => [7, 5, 3].forEach((n, k) => sing(r, note(n), k * 0.09, 0.1)),
+  day: r => [3, 5, 7].forEach((n, k) => sing(r, note(n), k * 0.09, 0.1)),
+  undo: r => { bloop(r, 420, 0, 0.15, 0.22, 0.5); squish(r, 1700, 600, 0, 0.12, 0.1); },
+  ui: r => { bloop(r, 330, 0, 0.09, 0.2, 1.7); thump(r, 200, 120, 0, 0.06, 0.18); squish(r, 900, 1800, 0, 0.05, 0.06); },
   coin: (r, n) => { mallet(r, note(9 + n % 6), 0, 0.12); mallet(r, note(12 + n % 6), 0.06, 0.14); },
-  win: r => { [0, 2, 4, 5, 7, 9, 10].forEach((n, k) => { mallet(r, note(n + 5), k * 0.085, 0.2); bloop(r, note(n), k * 0.085, 0.14, 0.14); }); for (const n of [10, 12, 14]) mallet(r, note(n), 0.68, 0.16); boing(r, 196, 0.68, 0.7, 0.2, 0.08, 9); },
+  buy: r => { [7, 9, 12, 14].forEach((n, k) => mallet(r, note(n), k * 0.055, 0.15)); squish(r, 5000, 9000, 0.05, 0.3, 0.08, 1); thump(r, 180, 80, 0, 0.14, 0.4); },
+  spoon: r => { mallet(r, 1760, 0, 0.16); mallet(r, 2640, 0.02, 0.08); squish(r, 500, 3400, 0.05, 0.2, 0.6, 4); thump(r, 230, 55, 0.2, 0.24, 0.7); bloop(r, 260, 0.2, 0.2, 0.35, 2.2); },
+  magic: r => { for (let k = 0; k < 12; k++) sing(r, note(5 + k), k * 0.035, 0.09); squish(r, 1200, 9000, 0, 0.5, 0.1, 1.2); boing(r, 330, 0.4, 0.4, 0.2, 0.1, 9); },
+  goo: r => { thump(r, 150, 40, 0, 0.34, 0.75); squish(r, 2400, 200, 0, 0.36, 0.8, 1.4, 19); for (let k = 0; k < 5; k++) bloop(r, 180 + k * 40, 0.16 + k * 0.07, 0.1, 0.18, 2); },
+  ice: r => { for (let k = 0; k < 12; k++) mallet(r, 3600 - k * 190, k * 0.022, 0.07); squish(r, 9000, 2600, 0, 0.45, 0.16, 0.9); },
+  turn: r => { boing(r, 200, 0, 0.5, 0.4, 0.5, 6); squish(r, 400, 2200, 0, 0.4, 0.35, 3); },
+  hello: r => { bloop(r, 420, 0, 0.1, 0.25, 1.5); bloop(r, 560, 0.09, 0.13, 0.25, 1.5); },
+  win: r => {
+    thump(r, 120, 45, 0, 0.4, 0.5);
+    [0, 2, 4, 5, 7, 9, 10].forEach((n, k) => { sing(r, note(n + 5), k * 0.085, 0.2); bloop(r, note(n), k * 0.085, 0.14, 0.12); });
+    thump(r, 160, 52, 0.68, 0.4, 0.5);
+    for (const n of [5, 10, 12, 14]) sing(r, note(n), 0.68, 0.16);
+    for (let k = 0; k < 8; k++) mallet(r, note(14 + (k * 3) % 7), 0.85 + k * 0.07, 0.045);
+    boing(r, 196, 0.68, 0.7, 0.18, 0.08, 9);
+  },
 };
 
 export const LOUD = 2.4;
@@ -107,5 +145,25 @@ export function sound(kind, n = 0) {
     if (live.ctx.state !== 'running') live.ctx.resume();
     live.out.gain.value = save.volume * LOUD;
     SOUNDS[kind](live, n);
+    music();
   } catch { /* audio is optional */ }
 }
+
+/* ---- Optional background tune: four soft chords, with a melody that is never quite the same ---- */
+let beat = 0, due = 0, timer = 0;
+export function music() {
+  const on = save.music && save.volume && live && !document.hidden;
+  if (!on) { clearInterval(timer); timer = 0; return; }
+  if (timer) return;
+  due = live.ctx.currentTime + 0.1;
+  timer = setInterval(() => {
+    while (due < live.ctx.currentTime + 0.35) {
+      const at = due - live.ctx.currentTime, chord = [0, 3, 1, 4][Math.floor(beat / 16) % 4], q = beat % 16;
+      if (q % 8 === 0) tones(live, at, [['sine', note(chord) / 2, 0.09, 1.5, 0.03]]);
+      if (q % 4 === 2) tones(live, at, [['triangle', note(chord + 2), 0.022, 0.4, 0.02], ['triangle', note(chord + 4), 0.018, 0.4, 0.02]]);
+      if (Math.random() < (q % 2 ? 0.18 : 0.5)) mallet(live, note(5 + chord + [0, 1, 2, 3, 4, 5][Math.floor(Math.random() * 6)]), at, 0.028);
+      due += 0.27; beat++;
+    }
+  }, 120);
+}
+document.addEventListener('visibilitychange', music);

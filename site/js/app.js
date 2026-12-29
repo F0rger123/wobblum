@@ -2,8 +2,11 @@ import { apply, isWon, lanterns as starsFor, start, tideOf } from './engine.js';
 import { CAMPAIGN, DAILY } from './levels.js';
 import { Board } from './board.js';
 import { Stage } from './stage.js';
-import { FLAVORS, Jelly, TOPPINGS, TRAYS } from './jelly.js';
-import { buzz, sound } from './feel.js';
+import { FLAVORS } from './jelly.js';
+import { buzz, music, sound } from './feel.js';
+import { HELPERS, setup, treat, useful } from './helpers.js';
+import { app, linkTo, send } from './native.js';
+import { HELPER_ART, setupShop } from './shop.js';
 import { GIFTS, TOTAL, claimGift, dayKey, dayNumber, giftReady, persist, save, streak } from './store.js';
 import { setupRace } from './race.js';
 import { canRemind, isInstalled, isIOS, keepFresh, setReminders } from './updates.js';
@@ -26,6 +29,16 @@ const WORLDS = [
   ['Frosted Rainbow', 'Rainbow mouths and ice.'],
   ['Moonbow', 'Rainbow mouths that nap.'],
   ['Wobble Royale', 'The lot, on the biggest trays.'],
+  ['Lock and Slurp', 'Locked mouths open as jellies go.'],
+  ['Key Lime Pie', 'Locks and skewers.'],
+  ['Frozen Keys', 'Locks and ice.'],
+  ['Rainbow Vault', 'Rainbow mouths behind locks.'],
+  ['Sugar Maze', 'Sugar cubes everywhere.'],
+  ['Skewer Party', 'Nearly everything is on a stick.'],
+  ['Brain Freeze', 'More ice than jelly.'],
+  ['Night Shift', 'Locks, and mouths that nap.'],
+  ['Candy Heist', 'Locks, sticks, ice and rainbows.'],
+  ['Wobble Legends', 'The biggest trays yet. Good luck.'],
 ];
 const LESSONS = {
   0: 'Drag a jelly to the mouth of the same color, then keep pulling to feed it.',
@@ -34,6 +47,7 @@ const LESSONS = {
   40: 'Frozen jellies stay put until the number on the ice reaches zero. Every slurp takes one off.',
   60: 'Every slurp flips day and night. Sun mouths eat by day, moon mouths eat by night.',
   200: 'The rainbow mouth with a star eats any color. Jellies with no mouth of their own must go there.',
+  300: 'A padlocked mouth opens once the number on it reaches zero. Every slurp takes one off, and it stays open.',
 };
 const nameOf = n => `${WORLDS[Math.floor(n / PER)][0]} ${n % PER + 1}`;
 const icon = id => `<svg><use href="#i-${id}"/></svg>`;
@@ -77,7 +91,7 @@ function show(html, wire = {}) {
   sheet.innerHTML = html;
   for (const id in wire) sheet.querySelector(`#${id}`)?.addEventListener('click', wire[id]);
   hush();
-  if (!sheet.open) sheet.showModal();
+  if (!sheet.open) sheet.showModal(); else sheet.scrollTop = 0;
 }
 sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.dataset.stay) sheet.close(); });
 sheet.addEventListener('close', () => { delete sheet.dataset.stay; if (!$('home').hidden) home(); });
@@ -123,7 +137,7 @@ function home() {
   const did = save.daily[dayKey()], s = streak();
   $('daily').innerHTML = `${icon('cal')}<span>Daily<small>${s > 1 ? `${s}-day streak` : did ? 'Done today' : 'New today'}</small></span>${did ? '' : '<b class="dot">!</b>'}`;
   $('gift').innerHTML = `${icon('gift')}<span>Gift<small>${giftReady() ? 'Ready now' : 'Back tomorrow'}</small></span>${giftReady() ? '<b class="dot">!</b>' : ''}`;
-  $('install').hidden = isInstalled();
+  $('install').hidden = !!app || isInstalled();
   $('install').textContent = isIOS() ? 'Put Wobblum on your iPhone' : 'Install Wobblum as an app';
 }
 $('daily').onclick = () => open({ kind: 'daily', day: dayKey() });
@@ -157,31 +171,44 @@ const waitingFor = new Map();
 worker.onmessage = ({ data }) => { waitingFor.get(data.id)?.(data); waitingFor.delete(data.id); };
 const think = () => new Promise(ok => { waitingFor.set(++asked, ok); worker.postMessage({ id: asked, level: game.level, state: game.state }); });
 
+let steps = 0;
+const PRAISE = ['', '', 'Yum!', 'Tasty!', 'Slurpy!', 'Scrumptious!', 'Jellicious!', 'WOBBLUM!'];
 const board = new Board($('board'), {
-  onPick: () => { buzz('pick'); sound('pick'); },
-  onStep: () => { buzz('tick'); sound('tick', Math.floor(Math.random() * 5)); },
+  onPick: () => { buzz('pick'); sound('pick'); steps = 0; },
+  onStep: () => { buzz('tick'); sound('tick', steps++); },
   onBump: () => { buzz('bump'); sound('bump'); },
   onStuck: i => {
     buzz('stuck'); sound('stuck');
     toast(`Frozen solid. ${plural(game.level.rafts[i].anchor - game.state.gone, 'more slurp')} to melt it.`);
   },
-  onGone: () => { buzz('slurp'); sound('gulp', Math.max(0, game.state.gone - 1)); },
+  onGone: (i, x, y) => {
+    const n = Math.min(game.combo || 0, PRAISE.length - 1);
+    buzz(n > 1 ? 'combo' : 'slurp'); sound('gulp', Math.max(0, game.state.gone - 1));
+    if (n > 1) { sound('combo', n); board.say(PRAISE[n], x, y, 50 + n * 7); }
+  },
+  onUnlock: () => { sound('unlock'); buzz('thaw'); },
+  onNotMine: () => { sound('stuck'); buzz('stuck'); toast('That one is your friend\'s. Only they can move it.'); },
   onThaw: n => { buzz('thaw'); sound('thaw'); toast(n === 1 ? 'Thawed! That one can move.' : 'Thawed! Those can move.'); },
   onFlip: night => { sound(night ? 'night' : 'day'); document.documentElement.classList.toggle('night', night); tide(night); },
   onMove: play,
 });
 
-function open(id, resume) {
-  const level = id.kind === 'daily' ? DAILY[dayNumber() % DAILY.length] : CAMPAIGN[id.n];
+/** resume: a saved game. redo: helpers already used on this try, kept by Restart. */
+function open(id, resume, redo) {
+  let level = id.kind === 'daily' ? DAILY[dayNumber() % DAILY.length] : CAMPAIGN[id.n];
   // A saved game only fits the exact board it came from; levels may change between releases.
   const print = JSON.stringify(level);
   const from = $('game').hidden ? ($('map').hidden ? 'home' : 'map') : game?.from;
   screen('game');
-  game = resume && resume.print === print ? { ...resume, level } : { id, level, print, state: start(level), moves: 0, past: [], last: null };
+  const ok = resume && resume.print === print, perks = (ok ? resume.perks : redo) || [], ready = setup(level, perks);
+  game = ok ? { ...resume, perks, level: ready.level } : { id, level: ready.level, print, state: ready.state, moves: 0, past: [], last: null, perks };
+  level = ready.level;
+  aimOff();
   game.from = from || 'home';
   if (id.kind === 'level') world = Math.floor(id.n / PER);
   $('title').textContent = id.kind === 'daily' ? "Today's tray" : id.title || nameOf(id.n);
-  $('hint').hidden = id.kind === 'race';
+  $('hint').hidden = $('aids').hidden = id.kind === 'race';
+  $('undo').hidden = $('reset').hidden = !!id.team;
   $('game').classList.toggle('racing', id.kind === 'race');
   const tip = id.kind === 'level' && LESSONS[id.n];
   $('lesson').hidden = !tip;
@@ -211,10 +238,13 @@ function status() {
   $('tally').innerHTML = `<b>${moves}</b> ${moves === 1 ? 'move' : 'moves'}, best is ${level.par}`;
   $('left').innerHTML = `<b>${left}</b> to go`;
   if (game.id.kind === 'race') race.progress(state.gone);
-  $('undo').disabled = $('reset').disabled = !game.past.length;
+  $('undo').disabled = !game.past.length;
+  $('reset').disabled = !moves;
+  if (game.id.kind !== 'race') aids();
 }
 
 function play(i, to) {
+  if (game.id.team) { race.move(i, to); return; }
   // Sliding the same jelly again extends the previous move rather than costing another.
   const again = game.last === i;
   if (!again) { game.past.push({ state: game.state, moves: game.moves, last: game.last }); game.moves++; }
@@ -224,7 +254,9 @@ function play(i, to) {
     const was = game.past[game.past.length - 1], p = was.state.pos[i];
     if (p.x === to.x && p.y === to.y) { game.past.pop(); game.moves = was.moves; game.last = was.last; }
   }
-  sound(to === 'out' ? 'slurp' : 'drop');
+  game.combo = to === 'out' ? (game.combo || 0) + 1 : 0;
+  game.top = Math.max(game.top || 0, game.combo);
+  sound(to === 'out' ? 'slurp' : 'drop', game.combo);
   board.sync(game.state);
   status();
   if (to === 'out') wobble($('left').firstElementChild, 1.4);
@@ -243,7 +275,9 @@ async function stranded() {
 function win() {
   board.locked = true;
   if (game.id.kind === 'race') { race.cleared(); return; }
-  const { id, level, moves } = game, lit = starsFor(moves, level.par), before = save.sprinkles;
+  const { id, level } = game, helped = game.perks.length > 0;
+  // A helper caps the level at two stars.
+  const moves = helped ? Math.max(game.moves, level.par + 1) : game.moves, lit = starsFor(moves, level.par), before = save.sprinkles;
   let earned = 0, chest = false, best = false;
   if (id.kind === 'daily') {
     if (!save.daily[id.day]) earned = 30 + lit * 10;
@@ -254,8 +288,10 @@ function win() {
     if (!old || moves < old) save.best[id.n] = moves;
     earned = (old ? 0 : 5) + Math.max(0, lit - had) * 5;
     const w = Math.floor(id.n / PER);
-    if (!save.chests.includes(w) && SPOTS.every((_, k) => save.best[w * PER + k])) { save.chests.push(w); chest = true; earned += 200; }
+    if (!save.chests.includes(w) && SPOTS.every((_, k) => save.best[w * PER + k])) { save.chests.push(w); chest = true; earned += 200; for (const k in save.helpers) save.helpers[k]++; }
   }
+  const combo = earned && game.top > 1 ? game.top * 3 : 0;
+  earned += combo;
   save.sprinkles += earned;
   save.current = null;
   save.lastPlayed = Date.now();
@@ -268,8 +304,9 @@ function win() {
     sheet.dataset.stay = '1';
     show(`<div class="won"><h2>${['', 'All gone!', 'Delicious!', 'Licked clean!'][lit]}</h2>
       <div class="stars" role="img" aria-label="${lit} of 3 stars">${[1, 2, 3].map(q => star(q <= lit)).join('')}</div>
-      <p>${plural(moves, 'move')}. ${over ? `It can be done in ${level.par}.` : 'Nobody can do it in fewer.'}${best ? ' New best!' : ''}${id.kind === 'daily' && s > 1 ? ` ${s} days in a row.` : ''}</p>
-      ${chest ? '<p><strong>World cleared. Bonus 200 sprinkles!</strong></p>' : ''}
+      <p>${helped ? 'A helper lent a hand. Go it alone for 3 stars.' : `${plural(moves, 'move')}. ${over ? `It can be done in ${level.par}.` : 'Nobody can do it in fewer.'}`}${best ? ' New best!' : ''}${id.kind === 'daily' && s > 1 ? ` ${s} days in a row.` : ''}</p>
+      ${chest ? '<p><strong>World cleared. Bonus 200 sprinkles and one of every helper!</strong></p>' : ''}
+      ${combo ? `<p>${game.top} slurps in a row: +${combo}</p>` : ''}
       ${earned ? `<span class="purse earn"><i></i><b data-purse>${before}</b></span>` : ''}
       <div class="acts">${next !== null ? '<button class="jb cherry big" id="go">Next</button>' : ''}
       ${over ? '<button class="jb mango" id="retry">Go for 3 stars</button>' : ''}<button class="jb cream" id="out">${id.kind === 'daily' ? 'Main menu' : 'Levels'}</button></div></div>`,
@@ -286,13 +323,56 @@ function win() {
 $('quit').onclick = () => { if (game?.id.kind === 'race') { race.leave(); return; } if (game?.from === 'map') { screen('map'); map(world); } else home(); };
 $('undo').onclick = () => {
   if (board.locked || board.drag || !game.past.length) return;
-  Object.assign(game, game.past.pop());
+  Object.assign(game, game.past.pop(), { combo: 0 });
   board.clearHint();
   board.sync(game.state);
   board.reveal();
   sound('undo'); status(); keep();
 };
-$('reset').onclick = () => { if (!board.locked && !board.drag) open(game.id); };
+$('reset').onclick = () => { if (!board.locked && !board.drag) open(game.id, null, game.perks); };
+
+/* ---- Helpers ---- */
+$('aids').innerHTML = Object.entries(HELPERS).map(([id, h]) => `<button class="aidb ${id}" data-k="${id}" aria-label="${h.name}">${HELPER_ART[id]}<b></b></button>`).join('');
+function aids() {
+  for (const b of $('aids').children) { const n = save.helpers[b.dataset.k]; b.lastChild.textContent = n || '+'; b.classList.toggle('none', !n); b.classList.toggle('dim', !useful(b.dataset.k, game.level, game.state)); }
+}
+function aimOff() { board.aim = null; for (const b of $('aids').children) b.classList.remove('on'); }
+$('aids').onclick = e => {
+  const b = e.target.closest('.aidb'), k = b?.dataset.k;
+  if (!k || board.locked || board.drag || board.leaving.length) return;
+  wobble(b, 0.8);
+  if (board.aim) { const same = b.classList.contains('on'); aimOff(); sound('undo'); if (same) return; }
+  if (!save.helpers[k]) {
+    const h = HELPERS[k];
+    show(`<h2>${h.name}</h2><p>${h.note} You have none left.</p><p style="text-align:center"><span class="purse earn"><i></i><b data-purse>${save.sprinkles}</b></span></p><div class="acts"><button class="jb lime big" id="buy">Buy one<small>${h.price} sprinkles</small></button><button class="jb cream" id="done">Not now</button></div>`,
+      { done: () => sheet.close(), buy: () => { if (shop.buyHelper(k)) { aids(); setTimeout(() => sheet.close(), 750); } } });
+    return;
+  }
+  if (!useful(k, game.level, game.state)) { sound('stuck'); toast({ cocoa: 'No ice or sticks here to melt.', alarm: 'Every mouth here is already open.', rainbow: 'Every mouth is a rainbow already.' }[k]); return; }
+  if (k === 'spoon') { b.classList.add('on'); board.clearHint(); sound('pick'); toast('Tap any jelly to scoop it up.'); board.aim = i => { aimOff(); help(k, i); }; } else help(k);
+};
+function help(k, i) {
+  save.helpers[k]--;
+  game.perks = [...game.perks, i === undefined ? { k } : { k, i }];
+  // A helper cannot be undone, so nothing before it can be either.
+  game.past = []; game.last = null; game.moves++;
+  buzz('win');
+  if (k === 'spoon') {
+    sound('spoon');
+    game.state = apply(game.state, i, 'out');
+    board.scoop(i); board.sync(game.state);
+  } else {
+    sound('magic');
+    game.level = treat(game.level, k);
+    if (k === 'alarm') { $('tide').hidden = true; document.documentElement.classList.remove('night'); }
+    board.swap(game.level);
+    board.say({ cocoa: 'Melted!', alarm: 'Wakey!', rainbow: 'Rainbow!' }[k]);
+  }
+  status();
+  if (isWon(game.state)) { win(); return; }
+  keep();
+  stranded();
+}
 $('hint').onclick = async () => {
   if (board.locked || board.drag) return;
   const { state } = game;
@@ -305,7 +385,32 @@ $('hint').onclick = async () => {
   else toast('Too tangled to see an answer. Feed any jelly and ask again.');
 };
 
-const race = setupRace({ show, sheet, toast, home, screen, board, wobble, openTray: (n, title) => open({ kind: 'race', n, title }) });
+/** Replaces the puzzle state from outside, for trays shared with a friend. */
+function put(state) { game.state = state; board.sync(state); status(); if (isWon(state)) win(); }
+const race = setupRace({ show, sheet, toast, home, screen, board, wobble, put, state: () => game.state, invite, openTray: (n, title, team) => open({ kind: 'race', n, title, team }) });
+const shop = setupShop({ show, sheet, toastIn, purse, wobble });
+$('open-style').onclick = () => shop.open();
+
+/* ---- Inviting friends ---- */
+function invite() {
+  show(`<h2>Invite friends</h2><p>They play free in the browser, no account needed. A new friend starts with 100 sprinkles and extra helpers.</p>
+    <img class="qr" src="icons/invite.svg" alt="QR code for the Wobblum link" width="200" height="200"><p class="fine" style="text-align:center">Together in person? They can point their camera at this.</p>
+    <div class="acts"><button class="jb cherry big" id="send">Send the link</button><button class="jb blue" id="copy">Copy link</button><button class="jb cream" id="done">Done</button></div>`, {
+    done: () => sheet.close(),
+    send: e => send(e.currentTarget, 'Play Wobblum with me. It is a free jelly puzzle, no ads:', linkTo('hi')),
+    copy: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(linkTo('hi')); b.textContent = 'Copied'; } catch { b.textContent = linkTo('hi'); } },
+  });
+}
+$('invite').onclick = invite;
+function welcome() {
+  if (save.welcomed || save.lastPlayed) return;
+  save.welcomed = true; save.sprinkles += 100;
+  for (const k in save.helpers) save.helpers[k]++;
+  persist(); home();
+  show(`<div class="won"><h2>Your friend sent a gift</h2><p>Slide the jellies, feed them to the mouth of the same color, and listen to them go.</p><span class="purse earn"><i></i>+100</span><p>And one extra of every helper.</p><div class="acts"><button class="jb cherry big" id="go">Play</button></div></div>`,
+    { go: () => { sheet.close(); open({ kind: 'level', n: nextLevel() ?? 0 }); } });
+  sound('win'); buzz('win');
+}
 
 /* ---- Daily gift ---- */
 function gifts() {
@@ -322,42 +427,16 @@ function gifts() {
       gifts();
       wobble(sheet.querySelectorAll('.gift')[got.day], 1.5);
       purse(before);
+      toastIn(`Plus a free ${HELPERS[got.helper].name.toLowerCase()}.`);
       if (got.crown) setTimeout(() => sound('win'), 500);
     },
   });
 }
 $('gift').onclick = gifts;
 
-/* ---- Dress up: bought with sprinkles earned by playing, never with money ---- */
-function dress() {
-  const button = (kind, id, it, own, on, art) => `<button class="item" data-kind="${kind}" data-id="${id}" aria-pressed="${on}">${art}<span>${it.name}</span>${on ? '<span>Wearing</span>' : own ? '<span>Tap to use</span>' : it.gift ? '<span>Day 7 gift</span>' : `<span class="cost"><i></i>${it.price}</span>`}</button>`;
-  const at = sheet.open ? sheet.scrollTop : 0;
-  show(`<div class="top" style="grid-template-columns:1fr auto"><h2>Dress up</h2><span class="purse"><i></i><b data-purse>${save.sprinkles}</b></span></div>
-    <h3>Toppings</h3><div class="shop">${button('topping', '', { name: 'Bare' }, true, !save.topping, '<canvas data-top=""></canvas>')}${Object.entries(TOPPINGS).map(([id, t]) => button('topping', id, t, save.toppings.includes(id), save.topping === id, `<canvas data-top="${id}"></canvas>`)).join('')}</div>
-    <h3>Trays</h3><div class="shop">${Object.entries(TRAYS).map(([id, t]) => button('tray', id, t, save.trays.includes(id), save.tray === id, `<i class="bed" style="background:${t.bed};border-color:${t.rim}"></i>`)).join('')}</div>
-    <div class="acts"><button class="jb cream" id="done">Done</button></div>`, { done: () => sheet.close() });
-  sheet.scrollTop = at;
-  sheet.querySelectorAll('canvas').forEach((cv, i) => {
-    cv.width = cv.height = 252;
-    const c = cv.getContext('2d'); c.scale(2.1, 2.1);
-    new Jelly({ cells: [[0, 0]], c: i % 7, U: 84, x: 18, y: 30, face: [42, 46] }).draw(c, { topping: cv.dataset.top, shadow: false });
-  });
-  sheet.querySelectorAll('.item').forEach(b => { b.onclick = () => {
-    const { kind, id } = b.dataset, set = kind === 'tray' ? TRAYS : TOPPINGS, own = kind === 'tray' ? save.trays : save.toppings;
-    if (id && !own.includes(id)) {
-      const it = set[id];
-      if (it.gift) { toastIn('Collect the day 7 gift to get this one.'); return; }
-      if (save.sprinkles < it.price) { sound('stuck'); buzz('stuck'); toastIn(`${it.price - save.sprinkles} more sprinkles to go. Clear levels to earn them.`); return; }
-      const before = save.sprinkles;
-      save.sprinkles -= it.price; own.push(id); save[kind] = id; persist(); sound('win'); buzz('win'); dress(); purse(before);
-    } else { save[kind] = id; persist(); sound('pick'); dress(); }
-    wobble(sheet.querySelector(`.item[data-kind="${kind}"][data-id="${id}"]`), 1);
-  }; });
-}
 /** Toasts sit behind an open sheet, so messages from inside one are shown in it. */
 function toastIn(text) { toast(text); sheet.append($('toasts')); setTimeout(() => document.body.append($('toasts')), 3000); }
 sheet.addEventListener('close', () => document.body.append($('toasts')));
-$('open-style').onclick = dress;
 
 /* ---- Settings and install ---- */
 let version = '';
@@ -366,6 +445,7 @@ $('open-settings').onclick = () => {
   const s = streak(), cleared = Object.keys(save.best).length;
   show(`<h2>Settings</h2>
     <label class="row"><span>Sound<small>Squishes and slurps</small></span><input type="range" id="s-volume" min="0" max="1" step="0.05" value="${save.volume}"></label>
+    ${row('s-music', 'Music', 'A soft tune in the background', save.music)}
     ${row('s-haptics', 'Haptics', 'Taps you can feel', save.haptics)}
     ${row('s-calm', 'Calm mode', 'Less wobble and splash', save.calm)}
     ${canRemind() ? row('s-push', 'Reminders', 'One a day at most, around 6 pm', save.push) : ''}
@@ -373,7 +453,8 @@ $('open-settings').onclick = () => {
     <p class="fine">Version ${version || 'dev'}. New versions install by themselves. Your progress stays on this device.</p>
     <div class="acts"><button class="jb cream" id="done">Done</button></div>`, { done: () => sheet.close() });
   const on = (id, fn) => { const n = sheet.querySelector(id); if (n) n.onchange = () => fn(n); };
-  on('#s-volume', n => { save.volume = Number(n.value); persist(); sound('gulp', 4); });
+  on('#s-volume', n => { save.volume = Number(n.value); persist(); sound('gulp', 4); music(); });
+  on('#s-music', n => { save.music = n.checked; persist(); sound('ui'); music(); });
   on('#s-haptics', n => { save.haptics = n.checked; persist(); buzz('slurp'); });
   on('#s-calm', n => { save.calm = n.checked; persist(); });
   on('#s-push', async n => {
@@ -387,10 +468,10 @@ let promptEvent = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEvent = e; });
 addEventListener('appinstalled', () => { $('install').hidden = true; });
 $('install').onclick = () => {
-  if (promptEvent) { promptEvent.prompt(); promptEvent = null; return; }
+  if (promptEvent && !/Android/.test(navigator.userAgent)) { promptEvent.prompt(); promptEvent = null; return; }
   show(isIOS()
     ? `<h2>Add it to your iPhone</h2><ol><li>Tap the Share button in Safari.</li><li>Choose <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>, then open Wobblum from its icon.</li></ol><p class="fine">It opens full screen and plays offline. Progress in the installed app starts fresh.</p><div class="acts"><button class="jb cream" id="done">Got it</button></div>`
-    : `<h2>Install Wobblum</h2><p>Open your browser menu and choose <strong>Install</strong> or <strong>Add to Home Screen</strong>.</p><div class="acts"><button class="jb cream" id="done">Got it</button></div>`,
+    : `<h2>Install Wobblum</h2>${/Android/.test(navigator.userAgent) ? '<p>Get the Android app. Your phone will ask you to allow installs from your browser.</p><div class="acts"><a class="jb cherry big" href="https://github.com/F0rger123/wobblum/releases/latest/download/wobblum.apk">Download the app</a></div><p>Or skip the download:</p>' : ''}<p>Open your browser menu and choose <strong>Install</strong> or <strong>Add to Home Screen</strong>.</p><div class="acts"><button class="jb cream" id="done">Got it</button></div>`,
   { done: () => sheet.close() });
 };
 
@@ -402,8 +483,10 @@ function route(url) {
   else if (q.has('next')) open({ kind: 'level', n: nextLevel() ?? TOTAL - 1 });
   else if (q.has('beat')) race.dared(q.get('beat'));
   else if (q.has('race')) race.invited(q.get('race'));
+  else if (q.has('hi')) welcome();
   else if (q.has('gift')) { home(); gifts(); }
 }
+window.wobblumDenied = () => { save.push = false; persist(); toast('Notifications are blocked. Allow them in your phone settings.'); };
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) route(e.data.open); });
 navigator.storage?.persist?.();
 home();
@@ -420,3 +503,11 @@ keepFresh({
   // Reload only from the main menu, so an update never interrupts a puzzle.
   canReload: () => !$('home').hidden && !sheet.open,
 }).then(v => { version = v; });
+// The Android back button: close a sheet, else step back a screen, else let the app close.
+window.wobblumBack = () => {
+  if (sheet.open) { sheet.close(); return true; }
+  if (!$('duel').hidden) { $('duel-quit').click(); return true; }
+  if (!$('game').hidden) { $('quit').click(); return true; }
+  if (!$('map').hidden) { home(); return true; }
+  return false;
+};

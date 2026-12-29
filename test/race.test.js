@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN } from '../site/js/levels.js';
-import { ONLINE, SHARED, cleanCode, draw, hostWins, newCode, readChallenge, readMessage, validCode } from '../site/js/race-rules.js';
+import { ONLINE, SHARED, TEAM, ownersOf, cleanCode, draw, hostWins, newCode, readChallenge, readMessage, validCode } from '../site/js/race-rules.js';
 
 test('room codes are valid and survive sloppy typing', () => {
   for (let k = 0; k < 200; k++) assert.ok(validCode(newCode()));
@@ -12,6 +12,16 @@ test('race trays can never trap a player', () => {
   assert.ok(ONLINE.length > 40 && SHARED.length > 30);
   for (const n of [...ONLINE, ...SHARED]) assert.ok(CAMPAIGN[n].gates.every(g => g.tide === undefined));
   for (let k = 0; k < 50; k++) assert.notEqual(draw(SHARED, SHARED[0]), SHARED[0]);
+});
+test('team trays give both players enough to do', () => {
+  assert.ok(TEAM.length > 40);
+  for (const n of TEAM) { const o = ownersOf(CAMPAIGN[n]), guest = o.filter(Boolean).length; assert.ok(guest >= 3 && o.length - guest >= 3); }
+});
+test('shared-tray and prank messages are checked', () => {
+  assert.deepEqual(readMessage('{"t":"move","i":3,"to":-1}'), { t: 'move', i: 3, to: -1 });
+  assert.deepEqual(readMessage('{"t":"tray","i":0,"ack":2,"pos":[4,-1]}'), { t: 'tray', i: 0, ack: 2, pos: [4, -1] });
+  assert.equal(readMessage('{"t":"round","n":5,"score":[0,0],"mode":"x"}').mode, 'race');
+  for (const bad of ['{"t":"move","i":99,"to":1}', '{"t":"tray","i":0,"ack":0,"pos":[-2]}', '{"t":"prank","k":"toString"}', '{"t":"say","k":9}']) assert.equal(readMessage(bad), null);
 });
 test('the faster finish wins the round', () => {
   assert.ok(hostWins(900, null)); assert.ok(hostWins(900, 950));

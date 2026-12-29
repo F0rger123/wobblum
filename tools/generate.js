@@ -59,6 +59,7 @@ function candidate(r, t) {
       lanes.forEach(k => edge.add(k));
       const gate = { side, at, len, c };
       if (r() < t.tide) gate.tide = int(0, 1);
+      if (t.locks && r() < t.locks) gate.lock = int(1, Math.min(5, rafts.length - 2));
       gates.push(gate);
       for (const f of mine) if (r() < t.rails) f.axis = horizontal ? 'h' : 'v';
       placed = true;
@@ -66,6 +67,8 @@ function candidate(r, t) {
     if (!placed) return null;
   }
   for (const f of rafts) if (r() < t.anchors) f.anchor = int(1, Math.min(4, rafts.length - 2));
+  const locked = gates.filter(g => g.lock).length;
+  if (t.locks && !t.loose && (!locked || locked === gates.length)) return null;
   if (!t.loose && t.rails && !rafts.some(f => f.axis)) return null;
   if (!t.loose && t.anchors && !rafts.some(f => f.anchor)) return null;
   if (!t.loose && t.tide && gates.filter(g => g.tide !== undefined).length < 2) return null;
@@ -91,6 +94,16 @@ const TIERS = [
   { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], anchors: 0.25, extra: [2, 15] },
   { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 6], rocks: [0, 2], rainbow: [2, 2], tide: 0.5, extra: [1, 15] },
   { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 7], rocks: [0, 3], rainbow: [2, 3], rails: 0.18, anchors: 0.18, tide: 0.4, extra: [1, 18] },
+  { ...none, want: 20, size: [[5, 5], [5, 6]], rafts: [5, 8], colours: [3, 5], rocks: [0, 2], locks: 0.5, extra: [1, 14] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], locks: 0.45, rails: 0.25, extra: [2, 16] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], locks: 0.45, anchors: 0.22, extra: [2, 16] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [7, 9], colours: [4, 6], rocks: [0, 3], locks: 0.45, rainbow: [2, 3], extra: [2, 16] },
+  { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 6], rocks: [5, 8], extra: [3, 18] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [7, 9], colours: [4, 6], rocks: [0, 3], rails: 0.5, extra: [2, 16] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [7, 9], colours: [4, 6], rocks: [0, 3], anchors: 0.45, extra: [2, 16] },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 6], rocks: [0, 2], locks: 0.35, tide: 0.45, extra: [1, 16] },
+  { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 7], rocks: [0, 3], locks: 0.3, rainbow: [2, 3], rails: 0.15, anchors: 0.15, extra: [2, 18] },
+  { ...none, want: 20, size: [[6, 7], [7, 7]], rafts: [8, 10], colours: [5, 7], rocks: [1, 4], locks: 0.3, rails: 0.18, anchors: 0.18, extra: [3, 20] },
 ];
 const DAILY_TIER = 10;
 
