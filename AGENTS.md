@@ -30,6 +30,8 @@ Ask the person which they want:
 - Keep names, art, levels and sounds original.
 
 ## Reminders and live rooms
+Already live for the published game. After editing `push/worker.js`, run `npx wrangler deploy` in `push/` (ask first). The steps below are for someone running their own copy.
+
 Needs the person's own free Cloudflare account. Ask before each step that creates something.
 1. `node push/keys.js`, then put the printed public key in `push/wrangler.toml`.
 2. In `push/`: `npx wrangler d1 create wobblum-reminders`, put the id in `wrangler.toml`, then `npx wrangler d1 execute wobblum-reminders --remote --file schema.sql`.

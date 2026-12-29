@@ -17,7 +17,7 @@ Every jelly is a real soft body. It stretches when you drag it, squashes when yo
 ## 🍮 What is in the bowl
 
 - **15 worlds, 300 levels.** Skewers, ice, mouths that nap by day or night, and rainbow mouths that eat anything.
-- **Races.** Send a friend a timed challenge by text, or share one phone and race side by side.
+- **Races.** Send a friend a timed challenge by text, share one phone and race side by side, or open a live room and race on two phones at once.
 - **A new tray each day**, plus a daily gift that never resets if you miss one.
 - **Hats and trays** bought with sprinkles you earn by playing. Real money is never involved.
 - **Fair scoring.** A computer solved every level, so "best" really is the fewest moves.
@@ -60,4 +60,4 @@ npm start    # http://localhost:4173, needs Node 24, nothing to install
 npm test
 ```
 
-Daily reminders and live two-phone rooms use the small server in [`push/`](push/). Both stay hidden until it is connected.
+Daily reminders and live two-phone rooms use the small server in [`push/`](push/). If you run your own copy, put your server's address in `site/js/config.js`, or leave it empty to hide both.

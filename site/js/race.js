@@ -12,6 +12,7 @@ const $ = id => document.getElementById(id);
 const DONE = '<button class="jb cream" id="done">Main menu</button>';
 const PROBLEM = {
   missing: 'No one is waiting in that room. Check the code, or ask for a new one.',
+  expired: 'Nobody joined for 15 minutes, so the room closed. Make a new one when your friend is ready.',
   offline: 'Could not reach the matchmaker. Check your internet and try again.',
   blocked: 'These two networks would not connect. Try both phones on the same Wi-Fi.',
   left: 'Your friend left, or the connection dropped.',

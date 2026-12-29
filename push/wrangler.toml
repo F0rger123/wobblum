@@ -9,9 +9,9 @@ crons = ["*/10 * * * *"]
 [vars]
 SITE_ORIGIN = "https://f0rger123.github.io"
 CONTACT = "https://github.com/F0rger123/wobblum"
-VAPID_PUBLIC = "FILL_IN_FROM_KEYS_SCRIPT"
+VAPID_PUBLIC = "BLkz4tZGB-TVk0JAvhFKoy4KGA-OwSI_karI0YFJXdI2Rs33R2jUcqqvtrXRdGru1K8h1sY7mxq7QlycAWTqdSs"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "wobblum-reminders"
-database_id = "FILL_IN_AFTER_D1_CREATE"
+database_id = "e17d6bc2-cb2c-454c-a138-f4696c31958e"

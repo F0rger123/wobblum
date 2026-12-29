@@ -6,7 +6,7 @@ import { readMessage } from './race-rules.js';
 const ICE = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const random = () => Math.random().toString(36).slice(2, 12);
 
-/** hooks: onReady() room is open, onJoin(), onMessage(m), onLost(why) with why = 'missing' | 'offline' | 'blocked' | 'left' */
+/** hooks: onReady() room is open, onJoin(), onMessage(m), onLost(why) with why = 'missing' | 'expired' | 'offline' | 'blocked' | 'left' */
 export function connect({ code, host, onReady, onJoin, onMessage, onLost }) {
   const room = `wobblum-${code}`, me = host ? room : `${room}-${random()}`;
   let pc = null, channel = null, joined = false, over = false, opened = false, limit = 0, gap = 0, again = 0, asking = false;
@@ -70,7 +70,9 @@ export function connect({ code, host, onReady, onJoin, onMessage, onLost }) {
     opened = true;
     clearTimeout(limit);
     onReady?.();
-    if (!host) await call().catch(() => lose('blocked'));
+    // A forgotten room would ask the server for hellos all night.
+    if (host) limit = setTimeout(() => lose('expired'), 15 * 60e3);
+    else await call().catch(() => lose('blocked'));
   }
   async function hear(m) {
     if (typeof m?.sdp !== 'string' || typeof m.from !== 'string') return;
