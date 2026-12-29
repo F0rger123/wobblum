@@ -88,7 +88,7 @@ const TIERS = [
   { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [3, 5], rocks: [0, 2], rails: 0.25, tide: 0.5, extra: [1, 14] },
   { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 10], colours: [4, 6], rocks: [0, 3], rails: 0.15, anchors: 0.15, extra: [3, 16] },
   { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 6], rocks: [0, 3], rails: 0.2, anchors: 0.2, tide: 0.45, extra: [1, 16] },
-  { ...none, want: 60, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 5], rocks: [0, 2], rails: 0.15, anchors: 0.12, tide: 0.3, loose: true, extra: [1, 12] },
+  { ...none, want: 60, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 5], rocks: [0, 2], rails: 0.15, anchors: 0.12, tide: 0.3, loose: true, extra: [4, 20], par: 12, top: 17, deep: 2000 },
   { ...none, want: 20, size: [[5, 5], [5, 6]], rafts: [5, 8], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], extra: [1, 14] },
   { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], rails: 0.2, extra: [2, 15] },
   { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], rainbow: [2, 3], anchors: 0.25, extra: [2, 15] },
@@ -104,13 +104,57 @@ const TIERS = [
   { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 8], colours: [4, 6], rocks: [0, 2], locks: 0.35, tide: 0.45, extra: [1, 16] },
   { ...none, want: 20, size: [[6, 6], [6, 7]], rafts: [7, 9], colours: [4, 7], rocks: [0, 3], locks: 0.3, rainbow: [2, 3], rails: 0.15, anchors: 0.15, extra: [2, 18] },
   { ...none, want: 20, size: [[6, 7], [7, 7]], rafts: [8, 10], colours: [5, 7], rocks: [1, 4], locks: 0.3, rails: 0.18, anchors: 0.18, extra: [3, 20] },
+  // Expert worlds: `par` is the fewest moves a board may need, `deep` is how far the solver may look.
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [7, 10], colours: [4, 6], rocks: [1, 4], extra: [6, 40], par: 15, top: 22, deep: 3500 },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [7, 10], colours: [4, 6], rocks: [0, 4], rails: 0.35, extra: [6, 40], par: 16, top: 24, deep: 3500 },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [7, 10], colours: [4, 6], rocks: [0, 4], anchors: 0.3, locks: 0.3, extra: [6, 40], par: 17, top: 25, deep: 3500 },
+  { ...none, want: 20, size: [[5, 6], [6, 6]], rafts: [6, 9], colours: [4, 6], rocks: [0, 3], tide: 0.5, rails: 0.2, extra: [5, 40], par: 14, top: 24, deep: 3500 },
+  { ...none, want: 20, size: [[5, 6], [6, 6], [6, 7]], rafts: [8, 11], colours: [5, 7], rocks: [0, 4], locks: 0.4, rails: 0.2, anchors: 0.2, extra: [6, 40], par: 18, top: 30, deep: 3500 },
 ];
 const DAILY_TIER = 10;
+
+/** A copy of a board with one small thing changed, or null if the change does not fit. */
+function nudge(level, r) {
+  const int = n => Math.floor(r() * n), l = structuredClone(level), f = l.rafts[int(l.rafts.length)], g = l.gates[int(l.gates.length)];
+  const kind = int(5);
+  if (kind === 0) { f.x += int(3) - 1; f.y += int(3) - 1; }
+  else if (kind === 1) { f.x = int(l.w); f.y = int(l.h); }
+  else if (kind === 2) { const o = l.rafts[int(l.rafts.length)]; [f.x, f.y, o.x, o.y] = [o.x, o.y, f.x, f.y]; }
+  else if (kind === 3) { if (l.rocks.length) l.rocks[int(l.rocks.length)] = [int(l.w), int(l.h)]; }
+  else {
+    g.side = 'LRTB'[int(4)]; g.at = int((g.side === 'L' || g.side === 'R' ? l.h : l.w) - g.len + 1);
+    // Jellies on sticks turn with their mouth.
+    for (const q of l.rafts) if (q.axis && q.c === g.c) q.axis = g.side === 'L' || g.side === 'R' ? 'h' : 'v';
+  }
+  const used = new Set(), edge = new Set();
+  const take = (set, k) => !set.has(k) && !!set.add(k);
+  if (!l.rocks.every(([x, y]) => take(used, `${x},${y}`))) return null;
+  for (const q of l.rafts) for (const [a, b] of q.cells) { const x = q.x + a, y = q.y + b; if (x < 0 || y < 0 || x >= l.w || y >= l.h || !take(used, `${x},${y}`)) return null; }
+  for (const q of l.gates) for (let k = 0; k < q.len; k++) if (q.at < 0 || !take(edge, q.side + (q.at + k))) return null;
+  return l;
+}
+/** Expert boards: start from a random one and keep every change that makes it no easier. */
+function climb(t, r, end) {
+  const rate = (level, limit = t.deep) => {
+    const s = solve(level, undefined, { limit });
+    return s.status === 'solved' ? { par: s.moves.length, score: (s.moves.length - level.rafts.length) * 3 + s.moves.length + Math.log2(1 + s.expanded) } : null;
+  };
+  let level = null, now = null;
+  while (!now) { if (Date.now() > end) return null; level = candidate(r, t); now = level && rate(level, 600); }
+  for (let dull = 0; dull < 250 && now.par < t.top && Date.now() < end; dull++) {
+    const next = nudge(level, r), n = next && rate(next);
+    if (!n || n.score < now.score) continue;
+    if (n.score > now.score) dull = 0;
+    level = next; now = n;
+  }
+  return now.par < t.par || now.par - level.rafts.length < t.extra[0] ? null : { level: { ...level, par: now.par }, score: now.score };
+}
 
 /** Runs in a worker: generate and solve random boards until time is up. */
 function harvest({ tier, seed, seconds }) {
   const t = TIERS[tier];
   const r = rng(seed), pool = [], end = Date.now() + seconds * 1000;
+  if (t.par) { while (Date.now() < end) { const got = climb(t, r, end); if (got) pool.push(got); } return pool; }
   while (Date.now() < end) {
     const level = candidate(r, t);
     if (!level) continue;
@@ -146,21 +190,24 @@ if (!isMainThread) {
   // Boards found so far are kept in tools/.pool.json, so running again adds to them.
   const store = new URL('./.pool.json', import.meta.url), file = new URL('../site/js/levels.js', import.meta.url);
   const pools = existsSync(store) ? JSON.parse(readFileSync(store, 'utf8')) : [];
-  TIERS.forEach((_, n) => { pools[n] ||= []; });
+  TIERS.forEach((t, n) => { pools[n] = (pools[n] || []).filter(p => p.level.par >= (t.par || 0)); });
   const old = existsSync(file) ? await import(file) : { CAMPAIGN: [], DAILY: [] };
+  const redoDaily = process.argv.includes('--daily');   // deal a new set of daily trays
   const worldOf = n => (n > DAILY_TIER ? n - 1 : n);
-  const todo = TIERS.map((_, n) => n).filter(n => (n === DAILY_TIER ? !old.DAILY.length : old.CAMPAIGN.length < (worldOf(n) + 1) * 20));
+  const todo = TIERS.map((_, n) => n).filter(n => (n === DAILY_TIER ? redoDaily || !old.DAILY.length : old.CAMPAIGN.length < (worldOf(n) + 1) * 20));
   const end = Date.now() + Number(process.argv[2] || 45) * 1000, busy = TIERS.map(() => 0);
   let seed = Date.now() % 1e9;
+  // Expert boards come from a bigger pile, so only the best make it.
+  const enough = n => TIERS[n].want * (TIERS[n].par ? 1.3 : 2);
   const lane = async () => {
     while (Date.now() < end) {
-      // Work on whichever world is furthest from having twice the boards it needs.
-      const need = n => (pools[n].length + busy[n] * 2) / (TIERS[n].want * 2);
-      if (todo.every(n => pools[n].length >= TIERS[n].want * 2)) return;
+      // Work on whichever world is furthest from having enough boards to choose from.
+      const need = n => (pools[n].length + busy[n] * 4) / enough(n);
+      if (todo.every(n => pools[n].length >= enough(n))) return;
       const tier = todo.reduce((a, b) => (need(b) < need(a) ? b : a));
       busy[tier]++;
       const found = await new Promise((ok, bad) =>
-        new Worker(new URL(import.meta.url), { workerData: { tier, seconds: 5, seed: seed++ } }).once('message', ok).once('error', bad));
+        new Worker(new URL(import.meta.url), { workerData: { tier, seconds: TIERS[tier].par ? 14 : 5, seed: seed++ } }).once('message', ok).once('error', bad));
       busy[tier]--;
       pools[tier].push(...found);
     }

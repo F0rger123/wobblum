@@ -8,9 +8,9 @@ import { HELPERS, setup, treat, useful } from './helpers.js';
 import { app, linkTo, send } from './native.js';
 import { HELPER_ART, dress, setupShop } from './shop.js';
 import { ALL_DONE, PACK, nextReward } from './daily-rules.js';
-import { bonusTime } from './modes.js';
+import { FREE, HINTS, MORE, UNDOS, bonusTime, moveLimit } from './modes.js';
 import { setupModes } from './arcade.js';
-import { GIFTS, TOTAL, bump, claimGift, claimGoal, dayKey, dayNumber, giftReady, goalReady, goals, markDay, persist, save, streak, streakNews, untilMidnight } from './store.js';
+import { GIFTS, TOTAL, bump, claimGift, claimGoal, dayKey, dayNumber, giftReady, goalReady, goals, markDay, nextLevel, persist, save, streak, streakNews, untilMidnight } from './store.js';
 import { setupRace } from './race.js';
 import { canRemind, checkNow, isInstalled, isIOS, keepFresh, setReminders } from './updates.js';
 
@@ -42,10 +42,16 @@ const WORLDS = [
   ['Night Shift', 'Locks, and mouths that nap.'],
   ['Candy Heist', 'Locks, sticks, ice and rainbows.'],
   ['Wobble Legends', 'The biggest trays yet. Good luck.'],
+  ['Sticky Situation', 'Expert. Fifteen moves at the very least.'],
+  ['Skewer Maze', 'Expert. Everything is in the way.'],
+  ['Permafrost', 'Expert. Ice, locks and no room.'],
+  ['Insomnia', 'Expert. Sticks, and mouths that nap.'],
+  ['Jelly Nightmare', 'Expert. Nobody said it was fair.'],
 ];
 const LESSONS = {
   0: 'Drag a jelly to the mouth of the same color, then keep pulling to feed it.',
   1: 'One move is one jelly, however far it slides. Moving the same jelly again is free.',
+  5: 'Moves are limited from here on. Think before you slide.',
   20: 'A jelly on a stick only slides along its stick.',
   40: 'Frozen jellies stay put until the number on the ice reaches zero. Every slurp takes one off.',
   60: 'Every slurp flips day and night. Sun mouths eat by day, moon mouths eat by night.',
@@ -121,7 +127,6 @@ function screen(id) {
   scrollTo(0, 0);
   hush();
 }
-const nextLevel = () => { const n = CAMPAIGN.findIndex((_, k) => !save.best[k]); return n < 0 ? null : n; };
 
 /* ---- Main menu ---- */
 $('logo').innerHTML = [...'Wobblum'].map((ch, i) => `<span aria-hidden="true" style="--l:${FLAVORS[[0, 1, 2, 4, 3, 5, 1][i]].fill}">${ch}</span>`).join('');
@@ -207,7 +212,9 @@ function open(id, resume, redo) {
   const from = $('game').hidden ? ($('map').hidden ? 'home' : 'map') : game?.from;
   screen('game');
   const ok = resume && resume.print === print, perks = (ok ? resume.perks : redo) || [], ready = setup(level, perks);
-  game = ok ? { ...resume, perks, level: ready.level } : { id, level: ready.level, print, state: ready.state, moves: 0, past: [], last: null, perks };
+  game = ok ? { ...resume, perks, level: ready.level } : { id, level: ready.level, print, state: ready.state, moves: 0, past: [], last: null, perks, extra: 0, undos: UNDOS, hints: HINTS };
+  // A puzzle saved before moves were limited gets a full set from where it stands.
+  if (game.undos === undefined) Object.assign(game, { extra: game.moves, undos: UNDOS, hints: HINTS });
   if (game.clock === undefined) game.clock = id.kind === 'level' && save.timer && !save.quick[id.n] && !perks.length ? bonusTime(level.par) * 1000 : 0;
   level = ready.level;
   aimOff();
@@ -234,6 +241,7 @@ function open(id, resume, redo) {
   document.documentElement.classList.toggle('night', night);
   status();
   keep();
+  if (spent()) outOfMoves();
 }
 function tide(night) {
   $('tide').innerHTML = night ? '<svg viewBox="-16 -16 32 32"><path d="M4-12A12 12 0 1 0 12 5 10 10 0 0 1 4-12Z"/></svg>Night' : '<svg viewBox="-16 -16 32 32"><path d="M8 0A8 8 0 1 1-8 0 8 8 0 1 1 8 0ZM-2-15H2V-11H-2ZM-2 11H2V15H-2ZM-15-2H-11V2H-15ZM11-2H15V2H11Z"/></svg>Day';
@@ -244,6 +252,33 @@ function keep() {
   save.current = rest;
   save.lastPlayed = Date.now();
   persist();
+}
+/** Moves left, or null where moves are not limited. */
+const movesLeft = () => (game.id.kind === 'daily' || (game.id.kind === 'level' && game.id.n >= FREE) ? Math.max(0, moveLimit(game.level.par) + game.extra - game.moves) : null);
+// The jelly you just slid can still be fed for free, so the last one gets its chance.
+const spent = () => movesLeft() === 0 && !isWon(game.state) && !(game.last !== null && game.level.rafts.length - game.state.gone === 1);
+function outOfMoves() {
+  const g = game;
+  board.freeze();
+  sound('goo'); buzz('goo');
+  setTimeout(() => {
+    if (game !== g || sheet.open) return;
+    const left = g.level.rafts.length - g.state.gone;
+    let on = false;
+    const back = () => { on = true; board.locked = false; sheet.close(); };
+    sheet.dataset.stay = '1';
+    show(`<div class="won"><h2>Out of moves!</h2><p>${left === 1 ? 'Only one jelly was left.' : `${left} jellies were left.`} It can be done in ${g.level.par}.</p>
+      <div class="acts"><button class="jb cherry big" id="again">Try again</button>
+      ${g.undos && g.past.length ? `<button class="jb blue" id="back">Undo<small>${g.undos} left</small></button>` : ''}
+      <button class="jb lime" id="more" ${save.sprinkles < MORE.price ? 'disabled' : ''}>${MORE.moves} more moves<small>${MORE.price} sprinkles</small></button>
+      <button class="jb cream" id="out">Leave</button></div></div>`, {
+      again: () => sheet.close(),
+      back: () => { back(); undo(); },
+      more: () => { if (save.sprinkles < MORE.price) return; save.sprinkles -= MORE.price; g.extra += MORE.moves; back(); sound('buy'); status(); keep(); },
+      out: () => { on = true; save.current = null; persist(); sheet.close(); if (g.from === 'map') { screen('map'); map(world); } else home(); },
+    });
+    sheet.addEventListener('close', () => { if (game === g && !on) restart(); }, { once: true });
+  }, 700);
 }
 /** The countdown on ordinary levels: beat it for a bonus, miss it and nothing is lost. */
 function bonus() {
@@ -260,15 +295,20 @@ setInterval(() => {
   if (game.id.kind === 'mode') { modes.tick(dt); return; }
   if (!(game.clock > 0) || !game.on) return;
   game.clock -= dt;
-  if (game.clock <= 0) { game.clock = 0; toast('Time bonus gone. Finish at your own pace.'); }
+  if (game.clock <= 0) { game.clock = 0; toast('Time bonus gone.'); }
   bonus();
 }, 100);
 function status() {
   const { level, state, moves } = game, left = level.rafts.length - state.gone;
-  $('tally').innerHTML = `<b>${moves}</b> ${moves === 1 ? 'move' : 'moves'}, best is ${level.par}`;
+  const can = movesLeft();
+  $('tally').innerHTML = can === null ? `<b>${moves}</b> ${moves === 1 ? 'move' : 'moves'}, best is ${level.par}` : `<b>${can}</b> ${can === 1 ? 'move' : 'moves'} left, best ${level.par}`;
+  $('tally').classList.toggle('few', can !== null && can <= 2);
   $('left').innerHTML = `<b>${left}</b> to go`;
   if (game.id.kind === 'race') race.progress(state.gone);
-  $('undo').disabled = !game.past.length;
+  const capped = game.id.kind === 'level' || game.id.kind === 'daily';
+  $('undo-n').textContent = capped ? game.undos : ''; $('hint-n').textContent = capped ? game.hints : '';
+  $('undo').disabled = !game.past.length || (capped && !game.undos);
+  $('hint').disabled = capped && !game.hints;
   $('reset').disabled = !moves;
   if (game.id.kind !== 'race' && game.id.kind !== 'mode') aids();
 }
@@ -293,6 +333,7 @@ function play(i, to) {
   if (game.id.kind === 'mode') modes.moved(to === 'out', game.moves, isWon(game.state));
   if (isWon(game.state)) return win();
   keep();
+  if (spent()) { outOfMoves(); return; }
   if (to === 'out') stranded();
 }
 /** Counts toward a daily goal, and says so when it is done. */
@@ -340,6 +381,8 @@ function win() {
   setTimeout(() => {
     if (game !== g) return;
     const next = id.kind === 'level' && id.n < TOTAL - 1 ? id.n + 1 : null;
+    // Three stars on an early level of a world: offer the hard end of it, or of the next one.
+    const far = lit === 3 && next !== null ? Math.floor(id.n / PER) * PER + (id.n % PER < 11 ? 12 : PER + 12) : TOTAL;
     sheet.dataset.stay = '1';
     show(`<div class="won"><h2>${['', 'All gone!', 'Delicious!', 'Licked clean!'][lit]}</h2>
       <div class="stars" role="img" aria-label="${lit} of 3 stars">${[1, 2, 3].map(q => star(q <= lit)).join('')}</div>
@@ -349,9 +392,11 @@ function win() {
       ${combo ? `<p>${game.top} slurps in a row: +${combo}</p>` : ''}
       ${gain ? `<span class="purse earn"><i></i><b data-purse>${before}</b></span>` : ''}
       <div class="acts">${next !== null ? '<button class="jb cherry big" id="go">Next</button>' : ''}
+      ${far < TOTAL ? `<button class="jb grape" id="far">Too easy? Skip ahead<small>${nameOf(far)}</small></button>` : ''}
       ${over ? '<button class="jb mango" id="retry">Go for 3 stars</button>' : ''}<button class="jb cream" id="out">${id.kind === 'daily' ? 'Main menu' : 'Levels'}</button></div></div>`,
     {
       go: () => { sheet.close(); open({ kind: 'level', n: next }); },
+      far: () => { save.skip = far; sheet.close(); open({ kind: 'level', n: far }); },
       retry: () => { sheet.close(); open(id); },
       out: () => sheet.close(),
     });
@@ -361,15 +406,19 @@ function win() {
 }
 
 $('quit').onclick = () => { if (game?.id.kind === 'race') { race.leave(); return; } if (game?.id.kind === 'mode') { modes.leave(); return; } if (game?.from === 'map') { screen('map'); map(world); } else home(); };
-$('undo').onclick = () => {
+function undo() {
   if (board.locked || board.drag || !game.past.length) return;
+  if (game.id.kind === 'level' || game.id.kind === 'daily') { if (!game.undos) return; game.undos--; }
   Object.assign(game, game.past.pop(), { combo: 0 });
   board.clearHint();
   board.sync(game.state);
   board.reveal();
   sound('undo'); status(); keep();
-};
-$('reset').onclick = () => { if (!board.locked && !board.drag) open(game.id, null, game.perks); };
+}
+$('undo').onclick = undo;
+/** A fresh try. Helpers already used stay used, and so do hints. */
+function restart() { const { id, perks, hints } = game; open(id, null, perks); game.hints = hints; status(); keep(); }
+$('reset').onclick = () => { if (!board.locked && !board.drag) restart(); };
 
 /* ---- Helpers ---- */
 $('aids').innerHTML = Object.entries(HELPERS).map(([id, h]) => `<button class="aidb ${id}" data-k="${id}" aria-label="${h.name}">${HELPER_ART[id]}<b></b></button>`).join('');
@@ -395,7 +444,7 @@ function help(k, i) {
   save.helpers[k]--;
   game.perks = [...game.perks, i === undefined ? { k } : { k, i }];
   // A helper cannot be undone, so nothing before it can be either.
-  game.past = []; game.last = null; game.moves++;
+  game.past = []; game.last = null; game.moves++; game.extra += 2;
   buzz('win');
   if (k === 'spoon') {
     sound('spoon');
@@ -418,9 +467,9 @@ $('hint').onclick = async () => {
   const { state } = game;
   $('hint').disabled = true;
   const r = await think();
-  $('hint').disabled = false;
+  $('hint').disabled = !!game && ['level', 'daily'].includes(game.id.kind) && !game.hints;
   if (game?.state !== state || board.locked || board.drag) return;
-  if (r.status === 'solved') { board.hint(r.move); toast(`${plural(r.left, 'move')} left. Try the glowing one.`); }
+  if (r.status === 'solved') { if (game.id.kind !== 'mode') { game.hints--; status(); keep(); } board.hint(r.move); toast(`${plural(r.left, 'move')} left. Try the glowing one.`); }
   else if (r.status === 'impossible') toast('No way out from here. Undo a few moves.');
   else toast('Too tangled to see an answer. Feed any jelly and ask again.');
 };

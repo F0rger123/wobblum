@@ -36,7 +36,7 @@ export const GOALS = {
   stars: { text: 'Earn 3 stars twice', goal: 2, pay: 30 },
   combo: { text: 'Slurp 4 in a row', goal: 1, pay: 25 },
   mode: { text: 'Finish a run in any mode', goal: 1, pay: 30 },
-  rush: { text: 'Feed 15 in one Beat the Clock run', goal: 15, pay: 35 },
+  rush: { text: 'Feed 12 in one Beat the Clock run', goal: 12, pay: 35 },
   feast: { text: 'Clear 10 trays', goal: 10, pay: 40 },
 };
 export const ALL_DONE = 50;

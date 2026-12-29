@@ -75,8 +75,10 @@ svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; s
 /* Puzzle */
 #title { font-size: 21px; }
 #game { display: flex; flex-direction: column; height: 100dvh; min-height: 0; padding-inline: 8px; }
+.count { position: absolute; top: -9px; right: -5px; min-width: 1.6em; padding: 1px 5px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 14px; text-align: center; } .count:empty { display: none; }
+#tally.few b { color: #c4103a; }
 #game .top, .hud, .tools { padding-inline: 8px; }
-.hud { display: flex; justify-content: space-between; padding-top: 10px; font-variant-numeric: tabular-nums; }
+.hud { display: flex; white-space: nowrap; justify-content: space-between; padding-top: 10px; font-variant-numeric: tabular-nums; }
 .hud b { font-size: 24px; font-weight: 900; } .hud b, .hud span { display: inline-block; }
 #bonus { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 8px; height: 34px; border-radius: 20px; background: var(--cream); border: 2.5px solid var(--ink); } #bonus svg { width: 20px; height: 20px; } #bonus b { font-size: 19px; }
 #run { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin: 10px 8px 0; padding: 7px 16px 7px 11px; background: var(--ink); color: #fff; border-radius: 24px; } #run b { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; } #run-score { font-size: 20px !important; }
@@ -170,4 +172,4 @@ input[type=range] { width: 130px; height: 40px; accent-color: #ff3f58; }
 .haptic { position: fixed; left: -99px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 @media (max-height: 700px) { #stage { max-width: 190px; margin-bottom: 6px; } .tiles { gap: 11px; margin-top: 14px; } .big { min-height: 72px; } .tile { min-height: 62px; } #logo { font-size: clamp(48px, 15vw, 72px); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
-@media (max-width: 350px) { #game .acts .jb, #game footer .jb { padding-left: 6px; padding-right: 6px; gap: 5px; font-size: 16px; } .tile { padding-left: 10px; padding-right: 8px; } .tile small { font-size: 12.5px; } }
+@media (max-width: 350px) { .hud { font-size: 14.5px; } #game .acts .jb, #game footer .jb { padding-left: 6px; padding-right: 6px; gap: 5px; font-size: 16px; } .tile { padding-left: 10px; padding-right: 8px; } .tile small { font-size: 12.5px; } }

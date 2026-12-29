@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN } from '../site/js/levels.js';
-import { MODES, better, clockOf, gain, lapOf, pick } from '../site/js/modes.js';
+import { MODES, better, bonusTime, clockOf, gain, lapOf, moveLimit, pick } from '../site/js/modes.js';
 import { GOALS, REWARDS, advance, alive, goalsFor, nextReward } from '../site/js/daily-rules.js';
 
 test('every mode finds a fresh, fair tray for a long run', () => {
@@ -15,8 +15,12 @@ test('every mode finds a fresh, fair tray for a long run', () => {
     }
   }
   assert.ok(better('sprint', 10, 20) && better('rush', 20, 10) && better('bite', 1) && !better('rush', 5, 5));
-  assert.deepEqual([gain('rush', 0), gain('rush', 5), gain('rush', 60), gain('bite', 3), lapOf(13040), lapOf(61500)], [3, 2, 1, 0, '13.0s', '1:01.5']);
+  assert.deepEqual([gain('rush', 0), gain('rush', 5), gain('rush', 60), gain('bite', 3), lapOf(13040), lapOf(61500)], [2, 1, 1, 0, '13.0s', '1:01.5']);
   assert.deepEqual([clockOf(9449), clockOf(61000), clockOf(-5)], ['9.4', '1:01', '0.0']);
+});
+test('levels allow a few spare moves, and never fewer than par needs', () => {
+  assert.deepEqual([3, 8, 12, 24].map(moveLimit), [5, 10, 15, 30]);
+  assert.deepEqual([4, 12].map(bonusTime), [15, 35]);
 });
 test('streaks count days, spend ice packs and pay each reward once', () => {
   let run = { count: 0, last: 0, best: 0, packs: 1, claimed: [] };

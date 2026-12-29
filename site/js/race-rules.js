@@ -9,14 +9,14 @@ export const validCode = code => new RegExp(`^[${LETTERS}]{5}$`).test(code);
 
 // Day and night trays are left out: they are the only ones you can get stuck on.
 const fair = CAMPAIGN.map((_, n) => n).filter(n => !CAMPAIGN[n].gates.some(g => g.tide !== undefined));
-export const ONLINE = fair.filter(n => CAMPAIGN[n].par >= 5 && CAMPAIGN[n].par <= 13);
-export const SHARED = fair.filter(n => CAMPAIGN[n].w <= 5 && CAMPAIGN[n].h <= 6 && CAMPAIGN[n].par >= 4 && CAMPAIGN[n].par <= 11);
+export const ONLINE = fair.filter(n => CAMPAIGN[n].par >= 8 && CAMPAIGN[n].par <= 16);
+export const SHARED = fair.filter(n => CAMPAIGN[n].w <= 5 && CAMPAIGN[n].h <= 6 && CAMPAIGN[n].par >= 7 && CAMPAIGN[n].par <= 13);
 /** Team trays: jellies are shared out by color, the host taking the first color seen, the guest the second, and so on. */
 export function ownersOf(level) {
   const seen = [];
   return level.rafts.map(r => { if (!seen.includes(r.c)) seen.push(r.c); return seen.indexOf(r.c) % 2; });
 }
-export const TEAM = fair.filter(n => { const o = ownersOf(CAMPAIGN[n]), guest = o.filter(Boolean).length; return CAMPAIGN[n].par >= 7 && CAMPAIGN[n].par <= 14 && Math.min(guest, o.length - guest) >= 3; });
+export const TEAM = fair.filter(n => { const o = ownersOf(CAMPAIGN[n]), guest = o.filter(Boolean).length; return CAMPAIGN[n].par >= 9 && CAMPAIGN[n].par <= 18 && Math.min(guest, o.length - guest) >= 3; });
 export const MODES = ['race', 'party', 'team'];
 /** Party pranks and what they cost in slurps. */
 export const PRANKS = { goo: { name: 'Goo', cost: 1 }, ice: { name: 'Freeze', cost: 2 }, turn: { name: 'Flip', cost: 2 } };

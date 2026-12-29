@@ -1,7 +1,7 @@
 <img src="docs/img/banner.svg" alt="Wobblum: slide the jellies, hear them slurp" width="100%">
 
 <p align="center">
-<img alt="Free" src="https://img.shields.io/badge/price-free-ff3f58?style=for-the-badge&labelColor=2b1a3d"> <img alt="No ads" src="https://img.shields.io/badge/ads-none-6fd63a?style=for-the-badge&labelColor=2b1a3d"> <img alt="500 levels" src="https://img.shields.io/badge/levels-500_+_daily-ffa41c?style=for-the-badge&labelColor=2b1a3d"> <img alt="iPhone and Android" src="https://img.shields.io/badge/iPhone_+_Android-2ea8ff?style=for-the-badge&labelColor=2b1a3d">
+<img alt="Free" src="https://img.shields.io/badge/price-free-ff3f58?style=for-the-badge&labelColor=2b1a3d"> <img alt="No ads" src="https://img.shields.io/badge/ads-none-6fd63a?style=for-the-badge&labelColor=2b1a3d"> <img alt="600 levels" src="https://img.shields.io/badge/levels-600_+_daily-ffa41c?style=for-the-badge&labelColor=2b1a3d"> <img alt="iPhone and Android" src="https://img.shields.io/badge/iPhone_+_Android-2ea8ff?style=for-the-badge&labelColor=2b1a3d">
 </p>
 
 <h3 align="center"><a href="https://f0rger123.github.io/wobblum/">Play Wobblum</a> &nbsp;·&nbsp; <a href="https://github.com/F0rger123/wobblum/releases/latest/download/wobblum.apk">Android app (APK)</a></h3>
@@ -16,7 +16,7 @@ Every jelly is a real soft body. It stretches when you drag it, squashes when yo
 
 ## 🍮 What is in the bowl
 
-- **25 worlds, 500 levels.** Skewers, ice, padlocked mouths, mouths that nap by day or night, and rainbow mouths that eat anything.
+- **30 worlds, 600 levels.** The last five worlds are for experts. Skewers, ice, padlocked mouths, mouths that nap by day or night, and rainbow mouths that eat anything.
 - **Team up or face off.** Solve one tray together on two phones, race for the same tray, or play a party race and throw goo at each other.
 - **Four helpers.** A spoon, hot cocoa, an alarm clock and a rainbow drop get you out of a jam.
 - **A big shop.** Hats, faces, finishes, trails, splashes, instruments, trays, backdrops, and matching sets at 30% off. It takes sprinkles you earn by playing. Real money is never involved.
@@ -24,13 +24,14 @@ Every jelly is a real soft body. It stretches when you drag it, squashes when yo
 - **Daily streaks.** Clear any tray to keep the flame. Streaks unlock things the shop does not sell, and an ice pack covers a missed day.
 - **Three goals, a tray and a gift each day.**
 - **Fair scoring.** A computer solved every level, so "best" really is the fewest moves.
-- **Kind by design.** Unlimited undo and hints on levels, a countdown that only ever gives a bonus (and can be turned off), a calm mode, and a fruit mark on every color for color-blind players.
+- **A real challenge.** Moves are limited from level 6 on, with three undos and three hints a try. A short countdown pays a bonus, and can be turned off. Too easy? Skip ahead after any three-star win.
+- **Easy on the eyes.** A calm mode, and a fruit mark on every color for color-blind players.
 
 ## ⏱️ Five ways to play
 
 | | |
 |---|---|
-| **Beat the Clock** | 60 seconds on a countdown. Every slurp adds more. |
+| **Beat the Clock** | 40 seconds on a countdown. Every slurp adds more. |
 | **Speed Run** | Five trays, one stopwatch. |
 | **Last Bite** | Few moves, three hearts, no undo. |
 | **Lights Out** | The tray is dark and your finger is the lamp. |

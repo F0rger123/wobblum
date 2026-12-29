@@ -6,17 +6,25 @@ import { reminder } from './reminder.js';
 export { dayKey };
 
 const KEY = 'wobblum';
-export const TOTAL = 500;
+export const TOTAL = 600;
 const fresh = {
   best: {}, daily: {}, volume: 0.8, haptics: true, calm: false, push: false, current: null, lastPlayed: 0, version: '',
   sprinkles: 0, toppings: [], topping: '', trays: ['plum'], tray: 'plum', gift: { count: 0, last: '' }, chests: [], racesWon: 0,
   skins: [], skin: '', splashes: [], splash: '', voices: [], voice: '', music: false,
   helpers: { spoon: 2, cocoa: 2, alarm: 2, rainbow: 2 }, deal: null, welcomed: false, friendDay: '', teamBest: 0,
-  faces: [], face: '', trails: [], trail: '', pages: [], page: '', modes: {}, quick: {}, timer: true, run: null, goals: null,
+  faces: [], face: '', trails: [], trail: '', pages: [], page: '', modes: {}, quick: {}, timer: true, run: null, goals: null, skip: 0, rules: 0,
 };
 let data = {};
 try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first run or blocked storage */ }
 export const save = { ...structuredClone(fresh), ...data };
+
+// Mode scores from before the clocks got faster cannot be matched now, so records start again.
+if (save.rules < 2) { save.modesBefore = save.modes; save.modes = {}; save.rules = 2; }
+/** First level not cleared yet, looking from wherever the player skipped to. Null when all are done. */
+export function nextLevel() {
+  for (let k = 0; k < TOTAL; k++) { const n = (save.skip + k) % TOTAL; if (!save.best[n]) return n; }
+  return null;
+}
 
 export const dayNumber = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 
@@ -92,8 +100,8 @@ export function claimGift() {
 export function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode */ }
   // The service worker cannot read localStorage, so leave it a summary for writing reminders.
-  const next = Array.from({ length: TOTAL }, (_, n) => n).find(n => !save.best[n]);
-  const note = { streak: streak(), lastDay: save.run.count ? dayKey(new Date(Date.now() - (dayNumber() - save.run.last) * 864e5)) : '', lastDaily: Object.keys(save.daily).sort().pop() || '', lastGift: save.gift.last, next: next === undefined ? null : next + 1, lastPlayed: save.lastPlayed };
+  const next = nextLevel();
+  const note = { streak: streak(), lastDay: save.run.count ? dayKey(new Date(Date.now() - (dayNumber() - save.run.last) * 864e5)) : '', lastDaily: Object.keys(save.daily).sort().pop() || '', lastGift: save.gift.last, next: next === null ? null : next + 1, lastPlayed: save.lastPlayed };
   if (app) {
     // The Android app shows its own reminder, so hand it the words for the next one.
     const at = new Date();

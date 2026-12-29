@@ -41,8 +41,9 @@ test('star thresholds', () => {
   assert.deepEqual([5, 7, 8].map(m => lanterns(m, 5)), [3, 2, 1]);
 });
 test('every shipped level is solvable at par, and the solution replays legally', () => {
-  assert.equal(CAMPAIGN.length, 500);
+  assert.equal(CAMPAIGN.length, 600);
   assert.equal(DAILY.length, 60);
+  assert.ok(CAMPAIGN.slice(500).every(l => l.par >= 14) && DAILY.every(l => l.par >= 12), 'expert worlds and dailies are hard');
   for (const [n, l] of [...CAMPAIGN, ...DAILY].entries()) {
     const s = solve(l);
     assert.equal(s.status, 'solved', `level ${n}`);
@@ -55,7 +56,7 @@ test('every shipped level is solvable at par, and the solution replays legally',
     }
     assert.ok(isWon(state));
   }
-  assert.equal(new Set([...CAMPAIGN, ...DAILY].map(l => JSON.stringify(l))).size, 560);
+  assert.equal(new Set([...CAMPAIGN, ...DAILY].map(l => JSON.stringify(l))).size, 660);
 });
 test('every mouth is on the tray edge and has someone to feed it', () => {
   for (const l of [...CAMPAIGN, ...DAILY]) for (const g of l.gates) {

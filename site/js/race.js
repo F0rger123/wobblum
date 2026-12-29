@@ -39,7 +39,7 @@ export function setupRace(ui) {
     const tick = () => {
       nodes.forEach(k => { k.textContent = n || 'Go!'; k.className = 'call'; void k.offsetWidth; k.classList.add('beat'); });
       sound(n ? 'pick' : 'gulp', 5); buzz(n ? 'pick' : 'slurp');
-      if (n--) clock = setTimeout(tick, 700);
+      if (n--) clock = setTimeout(tick, 450);
       else { go(); clock = setTimeout(() => nodes.forEach(k => { k.textContent = ''; }), 600); }
     };
     tick();
