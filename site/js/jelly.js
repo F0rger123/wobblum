@@ -53,8 +53,8 @@ function outline(cells, U, gap, radius) {
 }
 
 export class Jelly {
-  constructor({ cells, c, x = 0, y = 0, U = 100, face, bold = false }) {
-    Object.assign(this, { cells, c, U, bold });
+  constructor({ cells, c, x = 0, y = 0, U = 100, bold = false }) {
+    Object.assign(this, { cells, c, U });
     this.rest = outline(cells, U, U * 0.045, U * 0.31);
     this.n = this.rest.length;
     const xs = this.rest.map(p => p[0]), ys = this.rest.map(p => p[1]);
@@ -62,15 +62,14 @@ export class Jelly {
     this.cx = cells.reduce((a, p) => a + p[0] + 0.5, 0) / cells.length * U;
     this.cy = cells.reduce((a, p) => a + p[1] + 0.5, 0) / cells.length * U;
     this.rad = Math.max(this.box[2] - this.box[0], this.box[3] - this.box[1]) / 2;
-    // The face sits on the cell nearest the middle.
-    const f = cells.slice().sort((a, b) => Math.hypot((a[0] + .5) * U - this.cx, (a[1] + .5) * U - this.cy) - Math.hypot((b[0] + .5) * U - this.cx, (b[1] + .5) * U - this.cy))[0];
-    this.faceCell = f;
-    // Square jellies wear one big face across the top.
-    const square = !bold && cells.length === 4 && [0, 1].every(a => [0, 1].every(b => cells.some(q => q[0] === a && q[1] === b)));
-    this.big = bold ? 1.5 : square ? 1.35 : 1;
-    this.plain = square ? [[0, 0], [1, 0]] : [f];
-    if (square) face = [U, U * 0.66];
-    this.face = face || [(f[0] + 0.5) * U, (f[1] + 0.5) * U];
+    // The cell nearest the middle carries the stick and the ice number.
+    const mid = cells.slice().sort((a, b) => Math.hypot((a[0] + .5) * U - this.cx, (a[1] + .5) * U - this.cy) - Math.hypot((b[0] + .5) * U - this.cx, (b[1] + .5) * U - this.cy));
+    this.midCell = mid[0];
+    // A hat stands on top of the shape, as near the middle as it can. Square jellies wear a bigger one.
+    const square = cells.length === 4 && [0, 1].every(a => [0, 1].every(b => cells.some(q => q[0] === a && q[1] === b)));
+    const top = mid.find(([a, b]) => !cells.some(q => q[0] === a && q[1] === b - 1));
+    this.hatSize = bold ? 1.4 : square ? 1 : 0.72;
+    this.head = [square ? U : (top[0] + 0.5) * U, (top[1] + 0.15) * U];
     this.px = this.tx = x; this.py = this.ty = y;
     this.vx = this.vy = 0;
     this.follow = 26;
@@ -129,16 +128,16 @@ export class Jelly {
     this.px = nx; this.py = ny;
     if (this.frozen) { this.rest.forEach((p, i) => { this.X[i] = nx + p[0]; this.Y[i] = ny + p[1]; }); return; }
 
-    const U = this.U, fast = calm ? 0.25 : 1, damp = calm ? 0.8 : 0.2;
+    const U = this.U, fast = calm ? 0.25 : 1, damp = calm ? 0.8 : 0.38;
     const sx = this.vx / U, sy = this.vy / U, speed = Math.hypot(sx, sy);
-    const wantA = clamp((Math.abs(sx) - Math.abs(sy)) * 0.012 * fast, -0.14, 0.14) - 0.12 * Math.abs(this.pressX) + 0.12 * Math.abs(this.pressY) + (this.squeeze || 0);
-    const wantS = clamp((sx + sy) * -0.0055 * fast, -0.08, 0.08);
-    const w = 21;
-    this.av += (w * w * (wantA - this.a) - 2 * damp * w * this.av) * dt; this.a = clamp(this.a + this.av * dt, -0.3, 0.3);
-    this.sv += (w * w * 0.8 * (wantS - this.sh) - 2 * damp * w * this.sv) * dt; this.sh = clamp(this.sh + this.sv * dt, -0.2, 0.2);
+    const wantA = clamp((Math.abs(sx) - Math.abs(sy)) * 0.007 * fast, -0.08, 0.08) - 0.06 * Math.abs(this.pressX) + 0.06 * Math.abs(this.pressY) + (this.squeeze || 0);
+    const wantS = clamp((sx + sy) * -0.003 * fast, -0.045, 0.045);
+    const w = 26;
+    this.av += (w * w * (wantA - this.a) - 2 * damp * w * this.av) * dt; this.a = clamp(this.a + this.av * dt, -0.16, 0.16);
+    this.sv += (w * w * 0.8 * (wantS - this.sh) - 2 * damp * w * this.sv) * dt; this.sh = clamp(this.sh + this.sv * dt, -0.1, 0.1);
 
     const ax = 1 + this.a, ay = 1 - this.a * 0.85, n = this.n, { X, Y, VX, VY, DX, DY } = this;
-    const ox = this.px + this.cx + this.pressX * U * 0.07, oy = this.py + this.cy + this.pressY * U * 0.07;
+    const ox = this.px + this.cx + this.pressX * U * 0.04, oy = this.py + this.cy + this.pressY * U * 0.04;
     for (let i = 0; i < n; i++) {
       const lx = this.rest[i][0] - this.cx, ly = this.rest[i][1] - this.cy;
       let gx = ox + lx * ax + ly * this.sh, gy = oy + ly * ay + lx * this.sh * 0.5;
@@ -146,13 +145,13 @@ export class Jelly {
       DX[i] = X[i] - gx; DY[i] = Y[i] - gy;
     }
     // Leading edge is stiff, trailing edge drags: that is what makes it read as jelly.
-    const c = calm ? 26 : 7.5, link = 1500, hx = speed ? sx / speed : 0, hy = speed ? sy / speed : 0, bias = Math.min(1, speed / 5) * 0.6;
-    const cap = U * (this.pinch ? 0.75 : 0.17);
+    const c = calm ? 26 : 15, link = 1500, hx = speed ? sx / speed : 0, hy = speed ? sy / speed : 0, bias = Math.min(1, speed / 5) * 0.6;
+    const cap = U * (this.pinch ? 0.6 : 0.09);
     let energy = Math.abs(this.av) + Math.abs(this.sv) + speed * 0.1;
     for (let i = 0; i < n; i++) {
       const a = (i + n - 1) % n, b = (i + 1) % n;
       const front = ((this.rest[i][0] - this.cx) * hx + (this.rest[i][1] - this.cy) * hy) / this.rad;
-      const k = 560 * (1 + bias * front);
+      const k = 900 * (1 + bias * front);
       VX[i] += (-k * DX[i] + link * ((DX[a] + DX[b]) / 2 - DX[i]) - c * VX[i]) * dt;
       VY[i] += (-k * DY[i] + link * ((DY[a] + DY[b]) / 2 - DY[i]) - c * VY[i]) * dt;
       const gx = X[i] - DX[i], gy = Y[i] - DY[i];
@@ -161,8 +160,8 @@ export class Jelly {
       if (Math.abs(Y[i] - gy) > cap) { Y[i] = gy + Math.sign(Y[i] - gy) * cap; VY[i] *= 0.5; }
       energy = Math.max(energy, (Math.abs(VX[i]) + Math.abs(VY[i])) * 0.01);
     }
-    this.qvx += (-210 * this.qx - 6 * this.qvx - this.vx * 26) * dt; this.qx = clamp(this.qx + this.qvx * dt, -U * .12, U * .12);
-    this.qvy += (-210 * this.qy - 6 * this.qvy - this.vy * 26) * dt; this.qy = clamp(this.qy + this.qvy * dt, -U * .12, U * .12);
+    this.qvx += (-210 * this.qx - 12 * this.qvx - this.vx * 26) * dt; this.qx = clamp(this.qx + this.qvx * dt, -U * .05, U * .05);
+    this.qvy += (-210 * this.qy - 12 * this.qvy - this.vy * 26) * dt; this.qy = clamp(this.qy + this.qvy * dt, -U * .05, U * .05);
     if (energy < 0.012 && !this.pinch && Math.abs(this.a - wantA) < 0.002) this.asleep = true;
   }
 
@@ -184,7 +183,7 @@ export class Jelly {
     return [this.px + this.cx + lx * (1 + this.a) + ly * this.sh + this.qx + ex, this.py + this.cy + ly * (1 - this.a * 0.85) + lx * this.sh * 0.5 + this.qy + ey];
   }
 
-  draw(ctx, { t = 0, topping, skin, face, mood = 'calm', look = [0, 0], glow = 0, shadow = true } = {}) {
+  draw(ctx, { t = 0, topping, skin, glow = 0, shadow = true } = {}) {
     const F = FLAVORS[this.c], U = this.U, x = this.px, y = this.py, [l, top, r, bot] = this.box;
     if (shadow) {
       ctx.save(); ctx.translate(0, U * 0.1); this.path(ctx); ctx.fillStyle = 'rgb(10 2 24 / .42)'; ctx.fill(); ctx.restore();
@@ -215,14 +214,12 @@ export class Jelly {
     if (glow) { ctx.fillStyle = `rgb(255 255 255 / ${glow})`; ctx.fillRect(x + l - U, y + top - U, r - l + 2 * U, bot - top + 2 * U); }
     ctx.restore();
 
-    // Fruit marks sit in every cell except the face.
+    // Every cell carries the fruit mark.
     ctx.fillStyle = F.ink;
-    for (const [cx, cy] of this.bold ? [] : this.cells) {
-      if (this.plain.some(q => q[0] === cx && q[1] === cy)) continue;
+    for (const [cx, cy] of this.cells) {
       const [mx, my] = this.warp((cx + 0.5) * U, (cy + 0.5) * U);
       ctx.save(); ctx.translate(mx, my); ctx.scale(U / 100, U / 100); ctx.globalAlpha = 0.72; ctx.fill(F.mark, 'evenodd'); ctx.restore();
     }
-    this.drawFace(ctx, F, t, mood, look, topping, FACES[face]);
     // Wet highlights.
     ctx.strokeStyle = 'rgb(255 255 255 / .92)'; ctx.fillStyle = 'rgb(255 255 255 / .92)'; ctx.lineCap = 'round'; ctx.lineWidth = U * 0.075;
     for (const [cx, cy] of this.cells) {
@@ -231,31 +228,12 @@ export class Jelly {
       ctx.beginPath(); ctx.moveTo(...a); ctx.quadraticCurveTo(...m, ...b); ctx.stroke();
       ctx.beginPath(); ctx.arc(...d, U * 0.034, 0, 7); ctx.fill();
     }
+    if (TOPPINGS[topping]) this.drawHat(ctx, TOPPINGS[topping]);
   }
 
-  drawFace(ctx, F, t, mood, look, topping, own = {}) {
-    const [fx, fy] = this.warp(...this.face), s = (this.U / 100) * this.big, one = !this.bold;
-    ctx.save(); ctx.translate(fx, fy); ctx.scale(s, s); ctx.rotate(this.sh * 0.6);
-    const e = one ? -9 : -6, blink = mood !== 'wow' && Math.sin(t * 0.9 + this.seed * 5) > 0.985;
-    ctx.fillStyle = ctx.strokeStyle = F.ink; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
-    for (const k of own.solo ? [0] : [-1, 1]) {
-      const ex = k * 16, wow = mood === 'wow' ? 1.25 : 1;
-      if (mood === 'cold' || blink) { ctx.beginPath(); ctx.arc(ex, e - 2, 6, 0.3, 2.85); ctx.stroke(); continue; }
-      if (own.eye) { ctx.save(); ctx.translate(ex + look[0] * 3, e + look[1] * 3); ctx.scale(wow, wow); own.eye(ctx, F, k, t); ctx.restore(); continue; }
-      ctx.beginPath(); ctx.ellipse(ex + look[0] * 3, e + look[1] * 3, 7 * wow, 9 * wow, 0, 0, 7); ctx.fill();
-      ctx.save(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + look[0] * 4 - 2, e + look[1] * 4 - 3.5, 3 * wow, 0, 7); ctx.fill(); ctx.restore();
-    }
-    // Cheeks and mouth. One-cell jellies carry their fruit mark as a chin badge.
-    ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = F.deep;
-    for (const k of [-1, 1]) { ctx.beginPath(); ctx.ellipse(k * 28, e + 11, 6, 4, 0, 0, 7); ctx.fill(); }
-    ctx.restore();
-    ctx.lineWidth = 4;
-    if (own.mouth) { ctx.save(); ctx.translate(0, e + 9); own.mouth(ctx, F, mood === 'wow'); ctx.restore(); }
-    else if (mood === 'wow') { ctx.beginPath(); ctx.ellipse(0, e + 13, 5, 7, 0, 0, 7); ctx.fill(); }
-    else { ctx.beginPath(); ctx.arc(0, e + 7, 6, 0.35, 2.8); ctx.stroke(); }
-    if (one && this.cells.length === 1) { ctx.save(); ctx.translate(0, 27); ctx.scale(0.62, 0.62); ctx.globalAlpha = 0.85; ctx.fill(F.mark, 'evenodd'); ctx.restore(); }
-    if (topping && TOPPINGS[topping]) { ctx.translate(0, one ? -25 : -34); if (one) ctx.scale(0.72, 0.72); TOPPINGS[topping].draw(ctx); }
-    ctx.restore();
+  drawHat(ctx, hat) {
+    const [x, y] = this.warp(...this.head), s = this.U / 100 * this.hatSize;
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(this.sh * 0.6); ctx.translate(0, hat.lift || 0); hat.draw(ctx); ctx.restore();
   }
 }
 
@@ -267,7 +245,7 @@ export const TOPPINGS = {
   cream: { name: 'Whipped cream', price: 120, draw: c => { shape(c, 'M-26 6Q-34-8-18-12-20-26-4-26 0-40 8-30 20-24 14-12 34-8 26 6 0 14-26 6Z', '#fffaf0'); shape(c, 'M-16-4Q0 4 18-6M-8-17Q2-12 10-18', 'transparent', '#dccdb4', 3); } },
   bow: { name: 'Bow', price: 160, draw: c => { shape(c, 'M0-6Q-28-28-30-6-28 14 0-4 28 14 30-6 28-28 0-6Z', '#ff5fae'); shape(c, 'M7-5A7 7 0 1 1-7-5 7 7 0 1 1 7-5Z', '#ffc1e2'); } },
   party: { name: 'Party hat', price: 220, draw: c => { shape(c, 'M-20 6 0-40 20 6Q0 14-20 6Z', '#35c4ff'); shape(c, 'M-14-8 10-18M-18 2 15-7', 'transparent', '#fff', 5); shape(c, 'M8-42A8 8 0 1 1-8-42 8 8 0 1 1 8-42Z', '#ffd23f'); } },
-  shades: { name: 'Shades', price: 300, draw: c => { shape(c, 'M-34 14H34L30 32Q18 40 6 30L2 22H-2L-6 30Q-18 40-30 32Z', '#2b1a3d', '#2b1a3d', 3); shape(c, 'M-26 18-18 18-26 28ZM10 18 18 18 10 28Z', '#8a78a8', null); } },
+  shades: { name: 'Shades', price: 300, lift: -20, draw: c => { shape(c, 'M-34 14H34L30 32Q18 40 6 30L2 22H-2L-6 30Q-18 40-30 32Z', '#2b1a3d', '#2b1a3d', 3); shape(c, 'M-26 18-18 18-26 28ZM10 18 18 18 10 28Z', '#8a78a8', null); } },
   chef: { name: 'Chef hat', price: 400, draw: c => { shape(c, 'M-20 6V-10Q-36-14-28-28-18-40-8-32 2-46 14-33 32-36 30-20 28-10 20-10V6Z', '#fff'); shape(c, 'M-20-2H20', 'transparent', '#c9bad9', 3); } },
   bunny: { name: 'Bunny ears', price: 450, draw: c => { shape(c, 'M-6 4Q-28-14-24-40-20-52-11-40-3-24-2 4ZM6 4Q28-14 24-40 20-52 11-40 3-24 2 4Z', '#fff'); shape(c, 'M-10-8Q-20-20-18-36M10-8Q20-20 18-36', 'transparent', '#ffa3cf', 5); } },
   halo: { name: 'Halo', price: 500, draw: c => { shape(c, 'M26-22A26 9 0 1 1-26-22 26 9 0 1 1 26-22Z', 'transparent', '#2b1a3d', 11); shape(c, 'M26-22A26 9 0 1 1-26-22 26 9 0 1 1 26-22Z', 'transparent', '#ffdf5e', 6); } },
@@ -366,19 +344,6 @@ Object.assign(SKINS, {
 });
 const ball = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
 const HEART = P('M0 9C-14-2-8-11 0-5 8-11 14-2 0 9Z'), STAR5 = P('M0-11 3-4 11-3 5 2 7 10 0 5-7 10-5 2-11-3-3-4Z');
-const dot = (c, F) => { c.fillStyle = F.ink; c.beginPath(); c.ellipse(0, 0, 7, 9, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; ball(c, -2, -3.5, 3); };
-/** Eyes and mouths. The fruit mark always stays. */
-export const FACES = {
-  kawaii: { name: 'Sparkle eyes', price: 220, eye: (c, F) => { c.fillStyle = F.ink; c.beginPath(); c.ellipse(0, 0, 10, 12, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; ball(c, -3, -4.500, 4.2); ball(c, 3.5, 4, 2.4); }, mouth: c => { c.beginPath(); c.arc(-4.5, 0, 4.5, 0, 3.1); c.stroke(); c.beginPath(); c.arc(4.5, 0, 4.5, 0, 3.1); c.stroke(); } },
-  sleepy: { name: 'Sleepyhead', price: 260, eye: (c, F, k, t) => { c.beginPath(); c.moveTo(-8, 0); c.quadraticCurveTo(0, 7, 8, 0); c.stroke(); if (k > 0) { c.font = '900 13px sans-serif'; c.fillText('z', 12, -11 - t * 6 % 6); } } },
-  grumpy: { name: 'Grumpy', price: 300, eye: (c, F, k) => { dot(c, F); c.beginPath(); c.moveTo(-k * 9, -8); c.lineTo(k * 9, -15); c.lineWidth = 5; c.stroke(); }, mouth: (c, F, wow) => { c.beginPath(); if (wow) c.ellipse(0, 4, 6, 5, 0, 0, 7); else c.arc(0, 7, 7, 3.6, 5.8); c.stroke(); } },
-  stache: { name: 'Moustache', price: 380, mouth: c => { c.beginPath(); c.moveTo(0, -1); c.quadraticCurveTo(8, -7, 14, 0); c.quadraticCurveTo(20, 3, 23, -4); c.quadraticCurveTo(23, 11, 10, 9); c.quadraticCurveTo(3, 8, 0, 3); c.quadraticCurveTo(-3, 8, -10, 9); c.quadraticCurveTo(-23, 11, -23, -4); c.quadraticCurveTo(-20, 3, -14, 0); c.quadraticCurveTo(-8, -7, 0, -1); c.fill(); } },
-  vampire: { name: 'Little vampire', price: 500, mouth: c => { c.beginPath(); c.moveTo(-12, -2); c.quadraticCurveTo(0, 7, 12, -2); c.stroke(); c.fillStyle = '#fff'; for (const k of [-1, 1]) { c.beginPath(); c.moveTo(k * 9, 1); c.lineTo(k * 6, 11); c.lineTo(k * 3, 2); c.fill(); } } },
-  love: { name: 'Heart eyes', price: 550, eye: (c, F, k, t) => { const s = 1.05 + Math.sin(t * 6) * .1; c.scale(s, s); c.fillStyle = '#fff'; c.strokeStyle = F.ink; c.lineWidth = 6; c.stroke(HEART); c.fill(HEART); } },
-  star: { name: 'Star struck', price: 600, eye: (c, F, k, t) => { c.rotate(Math.sin(t * 2) * .25); c.strokeStyle = F.ink; c.lineWidth = 6; c.lineJoin = 'round'; c.stroke(STAR5); c.fillStyle = '#fff'; c.fill(STAR5); } },
-  robot: { name: 'Robot', price: 900, eye: (c, F, k, t) => { c.fillStyle = F.ink; c.fillRect(-9, -9, 18, 18); c.fillStyle = '#7dffd0'; c.fillRect(-5, -5 + (Math.sin(t * 2) + 1) * 2, 10, 6); }, mouth: (c, F) => { c.fillStyle = F.ink; c.fillRect(-13, -1, 26, 10); c.fillStyle = '#7dffd0'; for (let k = 0; k < 4; k++) c.fillRect(-10.5 + k * 5.6, 1.5, 3.4, 5); } },
-  cyclops: { name: 'Cyclops', price: 1000, solo: true, eye: (c, F) => { c.fillStyle = '#fff'; ball(c, 0, -4, 15); c.lineWidth = 4; c.beginPath(); c.arc(0, -4, 15, 0, 7); c.stroke(); c.fillStyle = F.ink; ball(c, 0, -3, 8); c.fillStyle = '#fff'; ball(c, -3, -7, 3.2); }, mouth: c => { c.beginPath(); c.arc(0, 4, 5, .3, 2.8); c.stroke(); } },
-};
 /** What a jelly leaves behind while you drag it. rise: how fast it floats up. */
 const FIRE = P('M0-12Q10-2 7 6 0 13-7 6-10-1-3-5Z');
 export const TRAILS = {
@@ -432,11 +397,11 @@ export const PAGES = {
 /** Matching outfits. 30% off whatever you do not own yet. */
 export const SETS = {
   space: { name: 'Space cadet', wear: { topping: 'ufo', skin: 'galaxy', trail: 'sparkle', splash: 'stars', tray: 'cosmos', page: 'galaxy' } },
-  kitty: { name: 'Kitty cafe', wear: { topping: 'cat', face: 'kawaii', trail: 'paws', voice: 'meow', tray: 'rose', page: 'bubblegum' } },
+  kitty: { name: 'Kitty cafe', wear: { topping: 'cat', trail: 'paws', voice: 'meow', tray: 'rose', page: 'bubblegum' } },
   sweet: { name: 'Sweet shop', wear: { topping: 'donut', skin: 'candy', splash: 'donuts', voice: 'box', tray: 'candy', page: 'picnic' } },
   sea: { name: 'Bath time', wear: { topping: 'duck', skin: 'soda', trail: 'bubbles', voice: 'drops', tray: 'lagoon', page: 'ocean' } },
-  dragon: { name: "Dragon's lair", wear: { topping: 'dragon', skin: 'lava', face: 'grumpy', trail: 'fire', tray: 'magma', page: 'sunset' } },
-  party: { name: 'Disco night', wear: { topping: 'tophat', skin: 'disco', face: 'star', trail: 'rainbow', splash: 'confetti', voice: 'synth' } },
+  dragon: { name: "Dragon's lair", wear: { topping: 'dragon', skin: 'lava', trail: 'fire', tray: 'magma', page: 'sunset' } },
+  party: { name: 'Disco night', wear: { topping: 'tophat', skin: 'disco', trail: 'rainbow', splash: 'confetti', voice: 'synth' } },
 };
 export function setPrice(id, owned, priceOf) {
   return Math.round(Object.entries(SETS[id].wear).filter(([kind, it]) => !owned(kind, it)).reduce((a, [kind, it]) => a + priceOf(kind, it), 0) * 0.7 / 10) * 10;

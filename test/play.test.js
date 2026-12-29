@@ -46,7 +46,7 @@ test('three different goals every day', () => {
 test('shop goods are complete and sets only use real items', async () => {
   globalThis.Path2D ??= class {};
   const J = await import('../site/js/jelly.js');
-  const kinds = { topping: J.TOPPINGS, skin: J.SKINS, face: J.FACES, trail: J.TRAILS, splash: J.SPLASHES, tray: J.TRAYS, page: J.PAGES };
+  const kinds = { topping: J.TOPPINGS, skin: J.SKINS, trail: J.TRAILS, splash: J.SPLASHES, tray: J.TRAYS, page: J.PAGES };
   const own = { toppings: 'topping', skins: 'skin', trails: 'trail', trays: 'tray' };
   for (const set of Object.values(kinds)) for (const it of Object.values(set)) assert.ok(it.name && (it.price > 0 || it.from || it === J.TRAYS.plum), it.name);
   for (const s of Object.values(J.SETS)) for (const [k, id] of Object.entries(s.wear)) if (kinds[k]) assert.ok(kinds[k][id]?.price > 0, `${s.name}: ${id}`);

@@ -1,4 +1,4 @@
-"""Draws the app icons: one happy cherry jelly on custard yellow."""
+"""Draws the app icons: one cherry jelly with its fruit mark on custard yellow."""
 from PIL import Image, ImageDraw, ImageFilter
 S = 1024
 im = Image.new('RGB', (S, S), '#ffc93c')
@@ -20,10 +20,6 @@ d = ImageDraw.Draw(im)
 d.rounded_rectangle((250, 256, 774, 778), 150, outline='#ff8593', width=20)
 d.arc((290, 296, 470, 476), 180, 265, fill='#fff', width=40)
 d.ellipse((432, 292, 474, 334), fill='#fff')
-for x in (408, 616):
-    d.ellipse((x - 42, 450, x + 42, 562), fill='#5c0419')
-    d.ellipse((x - 26, 466, x + 12, 504), fill='#fff')
-    d.ellipse((x - 100 if x < 512 else x + 28, 576, x - 28 if x < 512 else x + 100, 622), fill='#dc2a48')
-d.chord((452, 548, 572, 678), 0, 180, fill='#5c0419')
+d.ellipse((398, 404, 626, 632), fill='#8c1430')
 for n in (180, 192, 512):
     im.resize((n, n), Image.LANCZOS).save(f'site/icons/icon-{n}.png', optimize=True)

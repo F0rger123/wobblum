@@ -617,6 +617,8 @@ navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) ro
 navigator.storage?.persist?.();
 dress();
 home();
+if (save.refund) { toast(`Faces have left the shop. Your ${save.refund} sprinkles are back.`); delete save.refund; }
+persist();
 setTimeout(() => jiggleLogo(0), 250);
 route(location.href);
 // An update that loaded while a puzzle was open in the background puts it straight back.

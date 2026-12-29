@@ -8,13 +8,12 @@ export class Stage {
     this.c = canvas; this.ctx = canvas.getContext('2d');
     const big = [[0, 0], [1, 0], [0, 1], [1, 1]];
     this.jellies = [
-      new Jelly({ cells: [[0, 0], [0, 1]], c: 2, U: 78, x: 30, y: FLOOR - 152, face: [39, 52] }),
-      new Jelly({ cells: [[0, 0], [1, 0]], c: 4, U: 70, x: 252, y: FLOOR - 67, face: [70, 36] }),
-      new Jelly({ cells: big, c: 0, U: 88, x: 108, y: FLOOR - 172, face: [88, 84], bold: true }),
+      new Jelly({ cells: [[0, 0], [0, 1]], c: 2, U: 78, x: 30, y: FLOOR - 152 }),
+      new Jelly({ cells: [[0, 0], [1, 0]], c: 4, U: 70, x: 252, y: FLOOR - 67 }),
+      new Jelly({ cells: big, c: 0, U: 88, x: 108, y: FLOOR - 172, bold: true }),
     ];
     this.home = this.jellies.map(j => [j.tx, j.ty]);
     this.hop = this.jellies.map((_, i) => ({ at: 1 + i * 1.7, t: -1 }));
-    this.look = [0, 0];
     const at = e => { const b = canvas.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
     canvas.addEventListener('pointerdown', e => {
       const [x, y] = at(e);
@@ -27,7 +26,6 @@ export class Stage {
     });
     canvas.addEventListener('pointermove', e => {
       const [x, y] = at(e);
-      this.look = [Math.max(-1, Math.min(1, (x - 200) / 120)), Math.max(-1, Math.min(1, (y - 140) / 90))];
       const h = this.held;
       if (h) { h.far = Math.hypot(x - h.x, y - h.y); h.j.pull(x - h.x, y - h.y); }
     });
@@ -79,7 +77,7 @@ export class Stage {
     this.jellies.forEach((j, i) => {
       const lift = Math.max(0, this.home[i][1] - j.py);
       c.save(); c.globalAlpha = 0.28 * (1 - lift / 60); c.beginPath(); c.ellipse(j.px + j.cx, FLOOR + 1, j.rad * (1 - lift / 160), 10, 0, 0, 7); c.fillStyle = '#4b1f7a'; c.fill(); c.restore();
-      j.draw(c, { t, shadow: false, look: this.look, mood: this.held?.j === j || this.hop[i].t >= 0.15 ? 'wow' : 'calm', topping: i === 2 ? save.topping || 'cherry' : '', skin: save.skin, face: save.face });
+      j.draw(c, { t, shadow: false, topping: i === 2 ? save.topping || 'cherry' : '', skin: save.skin });
     });
   }
 }

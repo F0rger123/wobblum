@@ -2,13 +2,12 @@
 import { buzz, sound, VOICES } from './feel.js';
 import { HELPERS } from './helpers.js';
 import { PACK } from './daily-rules.js';
-import { FACES, Jelly, PAGES, SETS, SKINS, SPLASHES, TOPPINGS, TRAILS, TRAYS, paintTray, setPrice } from './jelly.js';
+import { Jelly, PAGES, SETS, SKINS, SPLASHES, TOPPINGS, TRAILS, TRAYS, paintTray, setPrice } from './jelly.js';
 import { dayKey, dayNumber, persist, save, untilMidnight } from './store.js';
 
 const KINDS = {
   topping: { title: 'Hats', set: TOPPINGS, own: 'toppings', bare: 'Bare' },
   skin: { title: 'Finishes', set: SKINS, own: 'skins', bare: 'Plain' },
-  face: { title: 'Faces', set: FACES, own: 'faces', bare: 'Classic' },
   trail: { title: 'Trails', set: TRAILS, own: 'trails', bare: 'None' },
   splash: { title: 'Splashes', set: SPLASHES, own: 'splashes', bare: 'Droplets' },
   voice: { title: 'Sounds', set: VOICES, own: 'voices', bare: 'Marimba' },
@@ -32,7 +31,7 @@ export function dress() {
 
 /** One discount a day, on something not owned yet. It stays put once chosen. */
 function deal() {
-  if (save.deal?.day !== dayKey()) {
+  if (save.deal?.day !== dayKey() || (save.deal.kind && !KINDS[save.deal.kind])) {
     const all = Object.entries(KINDS).flatMap(([kind, k]) => Object.keys(k.set).filter(id => k.set[id].price && !save[k.own].includes(id)).map(id => [kind, id]));
     save.deal = all.length ? { day: dayKey(), kind: all[dayNumber() * 7 % all.length][0], id: all[dayNumber() * 7 % all.length][1] } : { day: dayKey() };
     persist();
@@ -66,7 +65,7 @@ export function setupShop({ show, sheet, toastIn, purse, wobble }) {
       return `<button class="item" data-id="${id}" aria-pressed="${worn(id)}"><canvas data-id="${id}"></canvas><span class="about"><b>${s.name}</b><small>${names}</small>${worn(id) ? '<span>Using</span>' : price ? `<span class="cost"><i></i>${price}</span>` : '<span>Tap to wear</span>'}</span></button>`;
     }).join('')}</div>`;
   }
-  /* Previews. Finishes, faces, trails and sets move, so those are redrawn while the shop is open. */
+  /* Previews. Finishes, trails and sets move, so those are redrawn while the shop is open. */
   let timer = 0;
   function paint(kind) {
     clearInterval(timer);
@@ -74,7 +73,7 @@ export function setupShop({ show, sheet, toastIn, purse, wobble }) {
       cv.width = cv.height = 252;
       const c = cv.getContext('2d'), id = cv.dataset.id, w = kind === 'set' ? SETS[id].wear : { [kind]: id };
       const small = ['splash', 'voice', 'trail'].includes(kind);
-      const j = new Jelly({ cells: [[0, 0]], c: kind === 'set' ? [3, 5, 1, 2, 0, 4][i % 6] : i % 7, U: small ? 56 : 84, x: small ? (kind === 'trail' ? 56 : 34) : 18, y: small ? (kind === 'trail' ? 26 : 40) : 30, face: small ? [28, 31] : [42, 46] });
+      const j = new Jelly({ cells: [[0, 0]], c: kind === 'set' ? [3, 5, 1, 2, 0, 4][i % 6] : i % 7, U: small ? 56 : 84, x: small ? (kind === 'trail' ? 56 : 34) : 18, y: small ? (kind === 'trail' ? 26 : 40) : 30 });
       return t => {
         c.setTransform(2.1, 0, 0, 2.1, 0, 0); c.clearRect(0, 0, 120, 120);
         if (w.page || kind === 'page') {
@@ -95,7 +94,7 @@ export function setupShop({ show, sheet, toastIn, purse, wobble }) {
           c.fillStyle = T.colors[q % T.colors.length]; if (T.colors[0] === '#ffffff') { c.strokeStyle = '#2ea8ff'; c.lineWidth = 1.5; } c.scale(0.62, 0.62);
           if (T.art) c.fill(T.art[q % T.art.length], 'evenodd'); else { c.beginPath(); c.arc(0, 0, 9, 0, 7); c.fill(); if (T.colors[0] === '#ffffff') c.stroke(); } c.restore();
         }
-        j.draw(c, { shadow: false, t, topping: w.topping, skin: w.skin, face: w.face, mood: small ? 'wow' : 'calm' });
+        j.draw(c, { shadow: false, t, topping: w.topping, skin: w.skin });
         if (kind === 'splash' || kind === 'voice') {
           const col = ['#ff3f58', '#ffa41c', '#2ea8ff', '#a765ff', '#6fd63a'], art = kind === 'voice' ? SPLASHES.notes.art : S?.art;
           for (let q = 0; q < 8; q++) {
@@ -109,7 +108,7 @@ export function setupShop({ show, sheet, toastIn, purse, wobble }) {
     });
     const all = t => shots.forEach(f => f(t));
     all(1.3);
-    if (!['skin', 'face', 'trail', 'set'].includes(kind) || save.calm || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!['skin', 'trail', 'set'].includes(kind) || save.calm || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const t0 = performance.now() - 1300;
     timer = setInterval(() => { if (!sheet.open || !sheet.querySelector('.shop canvas')) { clearInterval(timer); return; } if (!document.hidden) all((performance.now() - t0) / 1000); }, 70);
   }

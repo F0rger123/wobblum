@@ -12,7 +12,7 @@ const fresh = {
   sprinkles: 0, toppings: [], topping: '', trays: ['plum'], tray: 'plum', gift: { count: 0, last: '' }, chests: [], racesWon: 0,
   skins: [], skin: '', splashes: [], splash: '', voices: [], voice: '', music: false,
   helpers: { spoon: 2, cocoa: 2, alarm: 2, rainbow: 2 }, deal: null, welcomed: false, friendDay: '', teamBest: 0,
-  faces: [], face: '', trails: [], trail: '', pages: [], page: '', modes: {}, quick: {}, timer: true, run: null, goals: null, skip: 0, rules: 0,
+  trails: [], trail: '', pages: [], page: '', modes: {}, quick: {}, timer: true, run: null, goals: null, skip: 0, rules: 0,
 };
 let data = {};
 try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first run or blocked storage */ }
@@ -20,6 +20,13 @@ export const save = { ...structuredClone(fresh), ...data };
 
 // Mode scores from before the clocks got faster cannot be matched now, so records start again.
 if (save.rules < 2) { save.modesBefore = save.modes; save.modes = {}; save.rules = 2; }
+// Faces left the shop, so whatever was spent on them comes back.
+if (save.faces) {
+  const paid = { kawaii: 220, sleepy: 260, grumpy: 300, stache: 380, vampire: 500, love: 550, star: 600, robot: 900, cyclops: 1000 };
+  save.refund = save.faces.reduce((a, id) => a + (paid[id] || 0), 0);
+  save.sprinkles += save.refund;
+  delete save.faces; delete save.face;
+}
 /** First level not cleared yet, looking from wherever the player skipped to. Null when all are done. */
 export function nextLevel() {
   for (let k = 0; k < TOTAL; k++) { const n = (save.skip + k) % TOTAL; if (!save.best[n]) return n; }

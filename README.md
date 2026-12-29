@@ -6,12 +6,12 @@
 
 <h3 align="center"><a href="https://f0rger123.github.io/wobblum/">Play Wobblum</a> &nbsp;·&nbsp; <a href="https://github.com/F0rger123/wobblum/releases/latest/download/wobblum.apk">Android app (APK)</a></h3>
 
-Every jelly is a real soft body. It stretches when you drag it, squashes when you push it into a corner, and gets slurped with a pop when you feed it to the mouth of its own color.
+Every jelly is a real soft body. It gives a little when you drag it, squashes when you push it into a corner, and gets slurped with a pop when you feed it to the mouth of its own color.
 
 > 🤖 **AI agents: start here.** Read [AGENTS.md](https://raw.githubusercontent.com/F0rger123/wobblum/main/AGENTS.md), then [llms.txt](https://raw.githubusercontent.com/F0rger123/wobblum/main/llms.txt).
 
 <p align="center">
-<img src="docs/img/menu.jpg" width="23%" alt="Main menu with three jellies on a cake stand"> <img src="docs/img/modes.jpg" width="23%" alt="Five game modes with best scores"> <img src="docs/img/clock.jpg" width="23%" alt="Beat the Clock: a slurp adds seconds"> <img src="docs/img/dark.jpg" width="23%" alt="Lights Out: a dark tray lit by a small lamp"> <img src="docs/img/streak.jpg" width="23%" alt="A 12-day streak and today's goals"> <img src="docs/img/slurp.jpg" width="23%" alt="A jelly being slurped into its mouth"> <img src="docs/img/duel.jpg" width="23%" alt="Two players sharing one phone, each with their own tray"> <img src="docs/img/levels.jpg" width="23%" alt="Level map with stars"> <img src="docs/img/night.jpg" width="23%" alt="A puzzle at night, just after a slurp"> <img src="docs/img/gift.jpg" width="23%" alt="Daily gift calendar"> <img src="docs/img/friends.jpg" width="23%" alt="Ways to play with friends"> <img src="docs/img/party.jpg" width="23%" alt="Party race, just after being hit with goo"> <img src="docs/img/helpers.jpg" width="23%" alt="Hot cocoa melting the ice on a tray"> <img src="docs/img/shop.jpg" width="23%" alt="Shop with matching outfits">
+<img src="docs/img/menu.jpg" width="23%" alt="Main menu with three jellies on a cake stand"> <img src="docs/img/modes.jpg" width="23%" alt="Five game modes with best scores"> <img src="docs/img/clock.jpg" width="23%" alt="Beat the Clock: a slurp adds seconds"> <img src="docs/img/dark.jpg" width="23%" alt="Lights Out: a dark tray lit by a small lamp"> <img src="docs/img/streak.jpg" width="23%" alt="A 12-day streak and today's goals"> <img src="docs/img/slurp.jpg" width="23%" alt="A jelly being slurped into its mouth"> <img src="docs/img/duel.jpg" width="23%" alt="Two players sharing one phone, each with their own tray"> <img src="docs/img/levels.jpg" width="23%" alt="Level map with stars"> <img src="docs/img/night.jpg" width="23%" alt="A puzzle at night, just after a slurp"> <img src="docs/img/gift.jpg" width="23%" alt="Daily gift calendar"> <img src="docs/img/friends.jpg" width="23%" alt="Ways to play with friends"> <img src="docs/img/helpers.jpg" width="23%" alt="Hot cocoa melting the ice on a tray"> <img src="docs/img/shop.jpg" width="23%" alt="Shop with matching outfits">
 </p>
 
 ## 🍮 What is in the bowl
@@ -19,7 +19,7 @@ Every jelly is a real soft body. It stretches when you drag it, squashes when yo
 - **30 worlds, 600 levels.** The last five worlds are for experts. Skewers, ice, padlocked mouths, mouths that nap by day or night, and rainbow mouths that eat anything.
 - **Team up or face off.** Solve one tray together on two phones, race for the same tray, or play a party race and throw goo at each other.
 - **Four helpers.** A spoon, hot cocoa, an alarm clock and a rainbow drop get you out of a jam.
-- **A big shop.** Hats, faces, finishes, trails, splashes, instruments, trays, backdrops, and matching sets at 30% off. It takes sprinkles you earn by playing. Real money is never involved.
+- **A big shop.** Hats, finishes, trails, splashes, instruments, trays, backdrops, and matching sets at 30% off. It takes sprinkles you earn by playing. Real money is never involved.
 - **Slurp streaks.** Feed jellies back to back and the tune climbs.
 - **Daily streaks.** Clear any tray to keep the flame. Streaks unlock things the shop does not sell, and an ice pack covers a missed day.
 - **Three goals, a tray and a gift each day.**

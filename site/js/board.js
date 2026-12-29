@@ -435,9 +435,9 @@ export class Board {
     for (const l of this.leaving) {
       // Hidden once it is under the gate's lips.
       c.save(); c.beginPath(); c.rect(l.side === 'L' ? -M + 22 : -8, l.side === 'T' ? -M + 22 : -8, W + 16 + (l.side === 'L' || l.side === 'R' ? M - 30 : 0), H + 16 + (l.side === 'T' || l.side === 'B' ? M - 30 : 0)); c.clip();
-      this.drawJelly(c, l.i, t, 'wow'); c.restore();
+      this.drawJelly(c, l.i, t); c.restore();
     }
-    for (const i of order) this.drawJelly(c, i, t, this.drag?.i === i ? 'wow' : 'calm');
+    for (const i of order) this.drawJelly(c, i, t);
     this.level.gates.forEach((g, k) => this.drawGate(c, g, this.gates[k], W, H, t));
     this.drawDrops(c, false);
     if (this.dark) this.drawDark(c, W, H, t);
@@ -491,22 +491,20 @@ export class Board {
     c.restore();
   }
 
-  drawJelly(c, i, t, mood) {
+  drawJelly(c, i, t) {
     const j = this.jellies[i], r = this.level.rafts[i];
     c.save();
     if (j.shake) c.translate(Math.sin(j.shake * 26) * 7 * j.shake, 0);
     let stick;
     if (r.axis) {
-      const [fx, fy] = j.faceCell, flat = r.axis === 'h', lane = flat ? fy : fx;
+      const [fx, fy] = j.midCell, flat = r.axis === 'h', lane = flat ? fy : fx;
       const mine = r.cells.filter(q => (flat ? q[1] : q[0]) === lane).map(q => (flat ? q[0] : q[1]));
       const lo = Math.min(...mine) * U - 9, hi = (Math.max(...mine) + 1) * U + 9, mid = (lane + 0.8) * U;
       stick = () => { c.beginPath(); if (flat) { c.moveTo(j.px + lo, j.py + mid); c.lineTo(j.px + hi, j.py + mid); } else { c.moveTo(j.px + mid, j.py + lo); c.lineTo(j.px + mid, j.py + hi); } c.lineCap = 'round'; c.lineWidth = 13; c.strokeStyle = '#7a4a1e'; c.stroke(); c.lineWidth = 7; c.strokeStyle = '#f3cf94'; c.stroke(); };
       stick();
     }
     if (this.focus === i) { j.path(c); c.lineWidth = 16; c.strokeStyle = '#fff'; c.stroke(); }
-    const d = this.drag, look = d?.i === i ? [Math.sign(j.vx) * Math.min(1, Math.abs(j.vx) / 200), Math.sign(j.vy) * Math.min(1, Math.abs(j.vy) / 200)]
-      : d ? (() => { const o = this.jellies[d.i], x = o.px + o.cx - j.px - j.cx, y = o.py + o.cy - j.py - j.cy, q = Math.hypot(x, y) || 1; return [x / q, y / q]; })() : [0, 0];
-    j.draw(c, { t, mood: j.frozen ? 'cold' : mood, look, topping: save.topping, skin: save.skin, face: save.face, glow: this.hinted === i || this.aim ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
+    j.draw(c, { t, topping: save.topping, skin: save.skin, glow: this.hinted === i || this.aim ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
     if (stick) { c.save(); c.globalAlpha = 0.4; stick(); c.restore(); }
     if (j.frozen) this.drawIce(c, j);
     if (this.mine && !this.mine(i)) {
@@ -527,7 +525,7 @@ export class Board {
       c.lineWidth = 4; c.beginPath(); c.moveTo(a + 52, b + 92); c.lineTo(a + 60, b + 84); c.moveTo(a + 8, b + 72); c.lineTo(a + 24, b + 80); c.lineTo(a + 28, b + 94); c.stroke();
     }
     c.restore();
-    const x = j.px + (j.faceCell[0] + 0.79) * U, y = j.py + (j.faceCell[1] + 0.22) * U;
+    const x = j.px + (j.midCell[0] + 0.79) * U, y = j.py + (j.midCell[1] + 0.22) * U;
     c.beginPath(); c.arc(x, y, 20, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 5; c.strokeStyle = '#1b7fb8'; c.stroke();
     c.fillStyle = '#0c4a70'; c.font = `900 27px ${getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(j.count, x, y + 2);
   }
