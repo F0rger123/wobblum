@@ -6,10 +6,13 @@ import { FLAVORS } from './jelly.js';
 import { buzz, music, sound } from './feel.js';
 import { HELPERS, setup, treat, useful } from './helpers.js';
 import { app, linkTo, send } from './native.js';
-import { HELPER_ART, setupShop } from './shop.js';
-import { GIFTS, TOTAL, claimGift, dayKey, dayNumber, giftReady, persist, save, streak } from './store.js';
+import { HELPER_ART, dress, setupShop } from './shop.js';
+import { ALL_DONE, PACK, nextReward } from './daily-rules.js';
+import { bonusTime } from './modes.js';
+import { setupModes } from './arcade.js';
+import { GIFTS, TOTAL, bump, claimGift, claimGoal, dayKey, dayNumber, giftReady, goalReady, goals, markDay, persist, save, streak, streakNews, untilMidnight } from './store.js';
 import { setupRace } from './race.js';
-import { canRemind, isInstalled, isIOS, keepFresh, setReminders } from './updates.js';
+import { canRemind, checkNow, isInstalled, isIOS, keepFresh, setReminders } from './updates.js';
 
 const $ = id => document.getElementById(id);
 const PER = 20;
@@ -129,14 +132,17 @@ const stage = new Stage($('stage'), i => { sound('pick'); sound('tick', i); buzz
 function home() {
   screen('home');
   purse();
+  const news = streakNews(); if (news) toast(streakText(news));
   const next = nextLevel(), c = save.current;
   const mid = c && c.moves > 0 && (c.id.kind === 'level' || c.id.day === dayKey());
   $('play').innerHTML = mid ? `Continue<small>${c.id.kind === 'daily' ? "Today's tray" : nameOf(c.id.n)}</small>`
     : `Play<small>${next === null ? `All ${TOTAL} cleared` : nameOf(next)}</small>`;
   $('play').onclick = () => (mid ? open(c.id, c) : open({ kind: 'level', n: next ?? TOTAL - 1 }));
-  const did = save.daily[dayKey()], s = streak();
-  $('daily').innerHTML = `${icon('cal')}<span>Daily<small>${s > 1 ? `${s}-day streak` : did ? 'Done today' : 'New today'}</small></span>${did ? '' : '<b class="dot">!</b>'}`;
-  $('gift').innerHTML = `${icon('gift')}<span>Gift<small>${giftReady() ? 'Ready now' : 'Back tomorrow'}</small></span>${giftReady() ? '<b class="dot">!</b>' : ''}`;
+  const did = save.daily[dayKey()], s = streak(), hot = save.run.last === dayNumber();
+  $('streak').classList.toggle('hot', hot); $('streak').innerHTML = `${icon('flame')}<b>${s}</b>${goalReady() ? '<i class="dot">!</i>' : ''}`;
+  $('streak').setAttribute('aria-label', `${plural(s, 'day')} in a row. Streak and goals`);
+  $('daily').innerHTML = `${icon('cal')}<span>Daily<small>${did ? `New in ${untilMidnight()}` : 'New today'}</small></span>${did ? '' : '<b class="dot">!</b>'}`;
+  $('gift').innerHTML = `${icon('gift')}<span>Gift<small>${giftReady() ? 'Ready now' : `In ${untilMidnight()}`}</small></span>${giftReady() ? '<b class="dot">!</b>' : ''}`;
   $('install').hidden = !!app || isInstalled();
   $('install').textContent = isIOS() ? 'Put Wobblum on your iPhone' : 'Install Wobblum as an app';
 }
@@ -174,7 +180,7 @@ const think = () => new Promise(ok => { waitingFor.set(++asked, ok); worker.post
 let steps = 0;
 const PRAISE = ['', '', 'Yum!', 'Tasty!', 'Slurpy!', 'Scrumptious!', 'Jellicious!', 'WOBBLUM!'];
 const board = new Board($('board'), {
-  onPick: () => { buzz('pick'); sound('pick'); steps = 0; },
+  onPick: () => { buzz('pick'); sound('pick'); steps = 0; if (game) game.on = true; },
   onStep: () => { buzz('tick'); sound('tick', steps++); },
   onBump: () => { buzz('bump'); sound('bump'); },
   onStuck: i => {
@@ -202,14 +208,20 @@ function open(id, resume, redo) {
   screen('game');
   const ok = resume && resume.print === print, perks = (ok ? resume.perks : redo) || [], ready = setup(level, perks);
   game = ok ? { ...resume, perks, level: ready.level } : { id, level: ready.level, print, state: ready.state, moves: 0, past: [], last: null, perks };
+  if (game.clock === undefined) game.clock = id.kind === 'level' && save.timer && !save.quick[id.n] && !perks.length ? bonusTime(level.par) * 1000 : 0;
   level = ready.level;
   aimOff();
   game.from = from || 'home';
   if (id.kind === 'level') world = Math.floor(id.n / PER);
   $('title').textContent = id.kind === 'daily' ? "Today's tray" : id.title || nameOf(id.n);
-  $('hint').hidden = $('aids').hidden = id.kind === 'race';
-  $('undo').hidden = $('reset').hidden = !!id.team;
+  const arcade = id.kind === 'mode', bite = id.mode === 'bite';
+  $('hint').hidden = id.kind === 'race' || (arcade && id.mode !== 'zen');
+  $('aids').hidden = id.kind === 'race' || arcade;
+  $('undo').hidden = $('reset').hidden = !!id.team || bite;
+  $('run').hidden = !arcade || id.mode === 'zen';
   $('game').classList.toggle('racing', id.kind === 'race');
+  $('game').classList.toggle('timed', arcade && id.mode !== 'zen');
+  bonus();
   const tip = id.kind === 'level' && LESSONS[id.n];
   $('lesson').hidden = !tip;
   $('lesson').textContent = tip || '';
@@ -227,12 +239,30 @@ function tide(night) {
   $('tide').innerHTML = night ? '<svg viewBox="-16 -16 32 32"><path d="M4-12A12 12 0 1 0 12 5 10 10 0 0 1 4-12Z"/></svg>Night' : '<svg viewBox="-16 -16 32 32"><path d="M8 0A8 8 0 1 1-8 0 8 8 0 1 1 8 0ZM-2-15H2V-11H-2ZM-2 11H2V15H-2ZM-15-2H-11V2H-15ZM11-2H15V2H11Z"/></svg>Day';
 }
 function keep() {
-  if (game.id.kind === 'race') return;
+  if (game.id.kind === 'race' || game.id.kind === 'mode') return;
   const { level, ...rest } = game;
   save.current = rest;
   save.lastPlayed = Date.now();
   persist();
 }
+/** The countdown on ordinary levels: beat it for a bonus, miss it and nothing is lost. */
+function bonus() {
+  const left = game.clock || 0;
+  $('bonus').hidden = left <= 0;
+  $('bonus').classList.toggle('low', left < 6000);
+  $('bonus').innerHTML = `${icon('clock')}<b>${Math.ceil(left / 1000)}</b>`;
+}
+let beatAt = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(250, now - beatAt);
+  beatAt = now;
+  if (!game || document.hidden || sheet.open || board.locked) return;
+  if (game.id.kind === 'mode') { modes.tick(dt); return; }
+  if (!(game.clock > 0) || !game.on) return;
+  game.clock -= dt;
+  if (game.clock <= 0) { game.clock = 0; toast('Time bonus gone. Finish at your own pace.'); }
+  bonus();
+}, 100);
 function status() {
   const { level, state, moves } = game, left = level.rafts.length - state.gone;
   $('tally').innerHTML = `<b>${moves}</b> ${moves === 1 ? 'move' : 'moves'}, best is ${level.par}`;
@@ -240,7 +270,7 @@ function status() {
   if (game.id.kind === 'race') race.progress(state.gone);
   $('undo').disabled = !game.past.length;
   $('reset').disabled = !moves;
-  if (game.id.kind !== 'race') aids();
+  if (game.id.kind !== 'race' && game.id.kind !== 'mode') aids();
 }
 
 function play(i, to) {
@@ -259,11 +289,14 @@ function play(i, to) {
   sound(to === 'out' ? 'slurp' : 'drop', game.combo);
   board.sync(game.state);
   status();
-  if (to === 'out') wobble($('left').firstElementChild, 1.4);
+  if (to === 'out') { wobble($('left').firstElementChild, 1.4); reach('slurp'); if (game.combo === 4) reach('combo'); }
+  if (game.id.kind === 'mode') modes.moved(to === 'out', game.moves, isWon(game.state));
   if (isWon(game.state)) return win();
   keep();
   if (to === 'out') stranded();
 }
+/** Counts toward a daily goal, and says so when it is done. */
+function reach(goal) { const g = bump(goal); if (g) { toast(`Goal done: ${g.text}. Collect it on the menu.`); sound('coin', 4); } }
 async function stranded() {
   const { level, state } = game;
   if (!level.gates.some(g => g.tide !== undefined)) return;
@@ -274,19 +307,25 @@ async function stranded() {
 
 function win() {
   board.locked = true;
+  const before = save.sprinkles;
+  markDay(); reach('clear'); reach('feast');
   if (game.id.kind === 'race') { race.cleared(); return; }
+  if (game.id.kind === 'mode') { modes.cleared(); return; }
   const { id, level } = game, helped = game.perks.length > 0;
   // A helper caps the level at two stars.
-  const moves = helped ? Math.max(game.moves, level.par + 1) : game.moves, lit = starsFor(moves, level.par), before = save.sprinkles;
+  const moves = helped ? Math.max(game.moves, level.par + 1) : game.moves, lit = starsFor(moves, level.par);
   let earned = 0, chest = false, best = false;
+  const quick = id.kind === 'level' && !helped && game.clock > 0;
+  if (quick) { save.quick[id.n] = 1; earned += 5; }
+  if (lit === 3) reach('stars');
   if (id.kind === 'daily') {
-    if (!save.daily[id.day]) earned = 30 + lit * 10;
+    if (!save.daily[id.day]) { earned = 30 + lit * 10; reach('daily'); }
     if (!save.daily[id.day] || moves < save.daily[id.day]) save.daily[id.day] = moves;
   } else {
     const had = starsOf(id.n), old = save.best[id.n];
     best = !!old && moves < old;
     if (!old || moves < old) save.best[id.n] = moves;
-    earned = (old ? 0 : 5) + Math.max(0, lit - had) * 5;
+    earned += (old ? 0 : 5) + Math.max(0, lit - had) * 5;
     const w = Math.floor(id.n / PER);
     if (!save.chests.includes(w) && SPOTS.every((_, k) => save.best[w * PER + k])) { save.chests.push(w); chest = true; earned += 200; for (const k in save.helpers) save.helpers[k]++; }
   }
@@ -296,7 +335,7 @@ function win() {
   save.current = null;
   save.lastPlayed = Date.now();
   persist();
-  const over = moves - level.par, s = streak(), g = game;
+  const over = moves - level.par, g = game, news = streakNews(), gain = save.sprinkles > before;
   setTimeout(() => { if (game === g) { buzz('win'); sound('win'); board.celebrate(); } }, 560);
   setTimeout(() => {
     if (game !== g) return;
@@ -304,10 +343,11 @@ function win() {
     sheet.dataset.stay = '1';
     show(`<div class="won"><h2>${['', 'All gone!', 'Delicious!', 'Licked clean!'][lit]}</h2>
       <div class="stars" role="img" aria-label="${lit} of 3 stars">${[1, 2, 3].map(q => star(q <= lit)).join('')}</div>
-      <p>${helped ? 'A helper lent a hand. Go it alone for 3 stars.' : `${plural(moves, 'move')}. ${over ? `It can be done in ${level.par}.` : 'Nobody can do it in fewer.'}`}${best ? ' New best!' : ''}${id.kind === 'daily' && s > 1 ? ` ${s} days in a row.` : ''}</p>
+      <p>${helped ? 'A helper lent a hand. Go it alone for 3 stars.' : `${plural(moves, 'move')}. ${over ? `It can be done in ${level.par}.` : 'Nobody can do it in fewer.'}`}${best ? ' New best!' : ''}</p>
+      ${quick ? `<p class="tag">${icon('clock')}Beat the countdown: +5</p>` : ''}${streakLine(news)}
       ${chest ? '<p><strong>World cleared. Bonus 200 sprinkles and one of every helper!</strong></p>' : ''}
       ${combo ? `<p>${game.top} slurps in a row: +${combo}</p>` : ''}
-      ${earned ? `<span class="purse earn"><i></i><b data-purse>${before}</b></span>` : ''}
+      ${gain ? `<span class="purse earn"><i></i><b data-purse>${before}</b></span>` : ''}
       <div class="acts">${next !== null ? '<button class="jb cherry big" id="go">Next</button>' : ''}
       ${over ? '<button class="jb mango" id="retry">Go for 3 stars</button>' : ''}<button class="jb cream" id="out">${id.kind === 'daily' ? 'Main menu' : 'Levels'}</button></div></div>`,
     {
@@ -315,12 +355,12 @@ function win() {
       retry: () => { sheet.close(); open(id); },
       out: () => sheet.close(),
     });
-    if (earned) setTimeout(() => purse(before), 600);
+    if (gain) setTimeout(() => purse(before), 600);
     sheet.addEventListener('close', () => { if (game === g) { if (id.kind === 'daily') home(); else { screen('map'); map(world); } } }, { once: true });
   }, 1350);
 }
 
-$('quit').onclick = () => { if (game?.id.kind === 'race') { race.leave(); return; } if (game?.from === 'map') { screen('map'); map(world); } else home(); };
+$('quit').onclick = () => { if (game?.id.kind === 'race') { race.leave(); return; } if (game?.id.kind === 'mode') { modes.leave(); return; } if (game?.from === 'map') { screen('map'); map(world); } else home(); };
 $('undo').onclick = () => {
   if (board.locked || board.drag || !game.past.length) return;
   Object.assign(game, game.past.pop(), { combo: 0 });
@@ -388,6 +428,8 @@ $('hint').onclick = async () => {
 /** Replaces the puzzle state from outside, for trays shared with a friend. */
 function put(state) { game.state = state; board.sync(state); status(); if (isWon(state)) win(); }
 const race = setupRace({ show, sheet, toast, home, screen, board, wobble, put, state: () => game.state, invite, openTray: (n, title, team) => open({ kind: 'race', n, title, team }) });
+const modes = setupModes({ show, sheet, home, board, wobble, purse, streakLine, countdown: race.countdown, stopCount: race.stopCount, openTray: open });
+$('modes').onclick = modes.menu;
 const shop = setupShop({ show, sheet, toastIn, purse, wobble });
 $('open-style').onclick = () => shop.open();
 
@@ -412,10 +454,37 @@ function welcome() {
   sound('win'); buzz('win');
 }
 
+/* ---- Streak and goals ---- */
+function streakText(n) {
+  const kept = n.used ? `${plural(n.used, 'ice pack')} saved your streak. ` : '';
+  return `${kept}${n.run.count === 1 ? 'Day 1 of a new streak!' : `${n.run.count} days in a row!`}${n.reward ? ` You got ${n.reward.text}.` : ''}`;
+}
+function streakLine(n) { return n ? `<p class="tag hot">${icon('flame')}${streakText(n)}</p>` : ''; }
+function today() {
+  const s = streak(), done = save.run.last === dayNumber(), next = nextReward({ ...save.run, count: s }), list = goals();
+  // The last seven days, today at the end.
+  const week = Array.from({ length: 7 }, (_, k) => { const ago = 6 - k, d = new Date(); d.setDate(d.getDate() - ago); const from = done ? 0 : 1; return `<div class="${ago >= from && ago < from + s ? 'on' : ''} ${ago ? '' : 'now'}">${icon('flame')}<small>${ago ? d.toLocaleDateString('en', { weekday: 'short' }) : 'Today'}</small></div>`; }).join('');
+  show(`<h2>${s ? `${s}-day streak` : 'Start a streak'}</h2><p>${done ? 'Today counts. Come back tomorrow.' : s ? `Clear any tray in the next ${untilMidnight()} to keep it.` : 'Clear any tray today to light the first flame.'}</p>
+    <div class="week">${week}</div>
+    <p>Day ${next.day}: <strong>${next.text}</strong>. Best so far: ${save.run.best}.</p>
+    <p class="tag">${icon('snow')}${plural(save.run.packs, 'ice pack')} of ${PACK.max}. Each one saves a missed day.</p>
+    <h3>Today's goals</h3><p>Collect all three for ${ALL_DONE} more and a free helper. New ones in ${untilMidnight()}.</p>
+    <div class="goals">${list.map(g => `<div class="goal"><span>${g.text}<span class="meter"><i style="width:${g.did / g.goal * 100}%"></i></span><small>${g.did} of ${g.goal}</small></span>${g.paid ? `<b class="tick">${icon('check')}</b>` : `<button class="jb ${g.did >= g.goal ? 'lime' : 'cream'}" data-goal="${g.id}" ${g.did >= g.goal ? '' : 'disabled'}><span class="cost"><i></i>${g.pay}</span></button>`}</div>`).join('')}</div>
+    <div class="acts"><button class="jb cream" id="done">Done</button></div>`, { done: () => sheet.close() });
+  sheet.querySelectorAll('[data-goal]').forEach(b => { b.onclick = () => {
+    const before = save.sprinkles, got = claimGoal(b.dataset.goal);
+    if (!got) return;
+    sound('buy'); buzz('coin'); today();
+    toastIn(got.helper ? `All three done! +${save.sprinkles - before} and a free ${HELPERS[got.helper].name.toLowerCase()}.` : `+${save.sprinkles - before} sprinkles`);
+    if (got.helper) sound('win');
+  }; });
+}
+$('streak').onclick = today;
+
 /* ---- Daily gift ---- */
 function gifts() {
   const ready = giftReady(), at = save.gift.count % 7, done = ready ? at : (at || 7);
-  show(`<h2>Daily gift</h2><p>${ready ? 'Come back any day for the next one. Missing a day never resets it.' : 'Next gift unlocks tomorrow.'}</p>
+  show(`<h2>Daily gift</h2><p>${ready ? 'Come back any day for the next one. Missing a day never resets it.' : `Next gift in ${untilMidnight()}.`}</p>
     <div class="gifts">${GIFTS.map((v, k) => `<div class="gift ${k < done ? 'had' : ready && k === at ? 'now' : ''}"><small>Day ${k + 1}</small><i></i>${k === 6 && !save.toppings.includes('crown') ? `${v} + crown` : v}</div>`).join('')}</div>
     <p style="text-align:center"><span class="purse earn"><i></i><b data-purse>${save.sprinkles}</b></span></p>
     <div class="acts">${ready ? '<button class="jb lime big" id="claim">Collect</button>' : '<button class="jb cream" id="done">Done</button>'}</div>`, {
@@ -442,20 +511,27 @@ sheet.addEventListener('close', () => document.body.append($('toasts')));
 let version = '';
 $('open-settings').onclick = () => {
   const row = (id, name, note, on) => `<label class="row"><span>${name}<small>${note}</small></span><input type="checkbox" switch id="${id}" ${on ? 'checked' : ''}></label>`;
-  const s = streak(), cleared = Object.keys(save.best).length;
+  const cleared = Object.keys(save.best).length;
   show(`<h2>Settings</h2>
     <label class="row"><span>Sound<small>Squishes and slurps</small></span><input type="range" id="s-volume" min="0" max="1" step="0.05" value="${save.volume}"></label>
     ${row('s-music', 'Music', 'A soft tune in the background', save.music)}
     ${row('s-haptics', 'Haptics', 'Taps you can feel', save.haptics)}
     ${row('s-calm', 'Calm mode', 'Less wobble and splash', save.calm)}
+    ${row('s-timer', 'Countdown', 'Beat it on a level for 5 extra sprinkles', save.timer)}
     ${canRemind() ? row('s-push', 'Reminders', 'One a day at most, around 6 pm', save.push) : ''}
-    <p>${plural(cleared, 'level')} cleared. ${plural(Object.keys(save.daily).length, 'daily', 'dailies')} done${s ? `, ${s} in a row` : ''}.</p>
-    <p class="fine">Version ${version || 'dev'}. New versions install by themselves. Your progress stays on this device.</p>
-    <div class="acts"><button class="jb cream" id="done">Done</button></div>`, { done: () => sheet.close() });
+    <p>${plural(cleared, 'level')} cleared. ${plural(Object.keys(save.daily).length, 'daily', 'dailies')} done.</p>
+    <p class="fine">Version ${version || 'dev'}. New versions arrive by themselves, so you never need to download it again. Your progress stays on this device.</p>
+    <div class="acts"><button class="jb blue" id="check">Check for updates</button><button class="jb cream" id="done">Done</button></div>`, {
+    done: () => sheet.close(),
+    check: async () => {
+      try { toastIn(await checkNow() ? 'New version found. It loads when you close this.' : 'You have the newest version.'); } catch { toastIn('Could not check. Are you online?'); }
+    },
+  });
   const on = (id, fn) => { const n = sheet.querySelector(id); if (n) n.onchange = () => fn(n); };
   on('#s-volume', n => { save.volume = Number(n.value); persist(); sound('gulp', 4); music(); });
   on('#s-music', n => { save.music = n.checked; persist(); sound('ui'); music(); });
   on('#s-haptics', n => { save.haptics = n.checked; persist(); buzz('slurp'); });
+  on('#s-timer', n => { save.timer = n.checked; persist(); });
   on('#s-calm', n => { save.calm = n.checked; persist(); });
   on('#s-push', async n => {
     n.disabled = true;
@@ -483,25 +559,37 @@ function route(url) {
   else if (q.has('next')) open({ kind: 'level', n: nextLevel() ?? TOTAL - 1 });
   else if (q.has('beat')) race.dared(q.get('beat'));
   else if (q.has('race')) race.invited(q.get('race'));
+  else if (q.has('mode')) modes.dared(q.get('mode'));
   else if (q.has('hi')) welcome();
   else if (q.has('gift')) { home(); gifts(); }
 }
 window.wobblumDenied = () => { save.push = false; persist(); toast('Notifications are blocked. Allow them in your phone settings.'); };
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) route(e.data.open); });
 navigator.storage?.persist?.();
+dress();
 home();
 setTimeout(() => jiggleLogo(0), 250);
 route(location.href);
+// An update that loaded while a puzzle was open in the background puts it straight back.
+try { if (sessionStorage.getItem('back')) { sessionStorage.removeItem('back'); if (!location.search && save.current) open(save.current.id, save.current); } } catch { /* blocked storage */ }
 if (location.search) history.replaceState(null, '', location.pathname);
 // Yesterday's menu should not linger when the app is reopened today.
-let today = dayKey();
+let openedOn = dayKey();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && today !== dayKey()) { today = dayKey(); if (!$('home').hidden && !sheet.open) home(); }
+  if (!document.hidden && openedOn !== dayKey()) { openedOn = dayKey(); if (!$('home').hidden && !sheet.open) home(); }
 });
 keepFresh({
   onUpdated: news => toast(`Updated. ${news}`),
-  // Reload only from the main menu, so an update never interrupts a puzzle.
-  canReload: () => !$('home').hidden && !sheet.open,
+  // Reload from the menus, or while the app is in the background with a puzzle that can be put back.
+  // Races and timed runs are never interrupted.
+  canReload: () => {
+    if (sheet.open) return false;
+    if (!$('home').hidden || !$('map').hidden) return true;
+    if (!document.hidden || !game || board.locked || board.drag || !['level', 'daily'].includes(game.id.kind)) return false;
+    keep();
+    try { sessionStorage.setItem('back', '1'); } catch { return false; }
+    return true;
+  },
 }).then(v => { version = v; });
 // The Android back button: close a sheet, else step back a screen, else let the app close.
 window.wobblumBack = () => {

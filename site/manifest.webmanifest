@@ -1,7 +1,7 @@
 {
   "name": "Wobblum",
   "short_name": "Wobblum",
-  "description": "A free jelly puzzle. No ads, no timer, works offline.",
+  "description": "A free jelly puzzle. No ads, works offline.",
   "id": "./", "start_url": "./", "scope": "./",
   "display": "standalone", "orientation": "portrait",
   "background_color": "#ffc93c", "theme_color": "#ffc93c",

@@ -92,12 +92,24 @@ function thump(r, from, to, at, len, peak) {
 /** Instruments for the tunes a slurp plays. Sold in the shop. */
 const tones = (r, at, list) => { const t = r.ctx.currentTime + at; for (const [type, f, vol, len, attack = 0.004] of list) { const o = r.ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(env(r, at, len, vol, attack)); o.start(t); o.stop(t + len + 0.02); } };
 export const VOICES = {
+  drops: { name: 'Water drops', price: 300, play: (r, f, at, v) => { bloop(r, f, at, 0.16, v * 1.1, 2.4); bloop(r, f * 1.5, at + 0.06, 0.1, v * 0.4, 2.2); } },
+  piano: { name: 'Toy piano', price: 400, play: (r, f, at, v) => tones(r, at, [['triangle', f, v, 0.7], ['sine', f * 2.01, v * 0.5, 0.4], ['square', f * 3, v * 0.05, 0.08], ['sine', f * 5.9, v * 0.12, 0.09]]) },
+  meow: { name: 'Kitty', price: 700, play: (r, f, at, v) => meow(r, f, at, v) },
+  synth: { name: 'Night drive', price: 950, play: (r, f, at, v) => tones(r, at, [['sawtooth', f * 0.995, v * 0.22, 0.42, 0.015], ['sawtooth', f * 1.006, v * 0.22, 0.42, 0.015], ['square', f / 2, v * 0.18, 0.35, 0.01], ['sine', f * 2, v * 0.3, 0.6, 0.02]]) },
   box: { name: 'Music box', price: 250, play: (r, f, at, v) => tones(r, at, [['sine', f * 2, v * 0.8, 1.1], ['sine', f * 6.27, v * 0.16, 0.25], ['sine', f * 4, v * 0.2, 0.6]]) },
   harp: { name: 'Harp', price: 350, play: (r, f, at, v) => tones(r, at, [['triangle', f, v * 1.1, 0.9], ['sine', f * 2, v * 0.4, 0.5], ['triangle', f * 3.01, v * 0.1, 0.16]]) },
   arcade: { name: 'Arcade', price: 450, play: (r, f, at, v) => { tones(r, at, [['square', f, v * 0.3, 0.09]]); tones(r, at + 0.07, [['square', f * 1.5, v * 0.3, 0.16]]); } },
   bells: { name: 'Glass bells', price: 600, play: (r, f, at, v) => tones(r, at, [['sine', f, v * 0.6, 1.4], ['sine', f * 2.76, v * 0.35, 0.9], ['sine', f * 5.4, v * 0.14, 0.4]]) },
   choir: { name: 'Jelly choir', price: 800, play: (r, f, at, v) => tones(r, at, [['triangle', f * 0.997, v * 0.7, 0.55, 0.05], ['triangle', f * 1.004, v * 0.7, 0.55, 0.05], ['sine', f * 2, v * 0.35, 0.45, 0.07], ['sine', f / 2, v * 0.4, 0.5, 0.04]]) },
 };
+/** A small voice that slides up, then down: "mew". */
+function meow(r, f, at, v) {
+  const t = r.ctx.currentTime + at, o = r.ctx.createOscillator(), b = r.ctx.createBiquadFilter();
+  while (f > 900) f /= 2;
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.8, t); o.frequency.exponentialRampToValueAtTime(f * 1.15, t + 0.09); o.frequency.exponentialRampToValueAtTime(f * 0.75, t + 0.32);
+  b.type = 'bandpass'; b.Q.value = 3; b.frequency.setValueAtTime(700, t); b.frequency.exponentialRampToValueAtTime(2300, t + 0.1); b.frequency.exponentialRampToValueAtTime(800, t + 0.32);
+  o.connect(b).connect(env(r, at, 0.34, v * 1.5, 0.03)); o.start(t); o.stop(t + 0.36);
+}
 const sing = (r, f, at, v = 0.2) => (VOICES[save.voice] ? VOICES[save.voice].play(r, f, at, v) : mallet(r, f, at, v));
 
 export const SOUNDS = {
@@ -122,6 +134,7 @@ export const SOUNDS = {
   buy: r => { [7, 9, 12, 14].forEach((n, k) => mallet(r, note(n), k * 0.055, 0.15)); squish(r, 5000, 9000, 0.05, 0.3, 0.08, 1); thump(r, 180, 80, 0, 0.14, 0.4); },
   spoon: r => { mallet(r, 1760, 0, 0.16); mallet(r, 2640, 0.02, 0.08); squish(r, 500, 3400, 0.05, 0.2, 0.6, 4); thump(r, 230, 55, 0.2, 0.24, 0.7); bloop(r, 260, 0.2, 0.2, 0.35, 2.2); },
   magic: r => { for (let k = 0; k < 12; k++) sing(r, note(5 + k), k * 0.035, 0.09); squish(r, 1200, 9000, 0, 0.5, 0.1, 1.2); boing(r, 330, 0.4, 0.4, 0.2, 0.1, 9); },
+  tock: (r, n) => { mallet(r, n % 2 ? 880 : 740, 0, 0.16 + n * 0.02); thump(r, 150, 80, 0, 0.09, 0.35); },
   goo: r => { thump(r, 150, 40, 0, 0.34, 0.75); squish(r, 2400, 200, 0, 0.36, 0.8, 1.4, 19); for (let k = 0; k < 5; k++) bloop(r, 180 + k * 40, 0.16 + k * 0.07, 0.1, 0.18, 2); },
   ice: r => { for (let k = 0; k < 12; k++) mallet(r, 3600 - k * 190, k * 0.022, 0.07); squish(r, 9000, 2600, 0, 0.45, 0.16, 0.9); },
   turn: r => { boing(r, 200, 0, 0.5, 0.4, 0.5, 6); squish(r, 400, 2200, 0, 0.4, 0.35, 3); },

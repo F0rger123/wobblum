@@ -11,7 +11,7 @@ Every jelly is a real soft body. It stretches when you drag it, squashes when yo
 > 🤖 **AI agents: start here.** Read [AGENTS.md](https://raw.githubusercontent.com/F0rger123/wobblum/main/AGENTS.md), then [llms.txt](https://raw.githubusercontent.com/F0rger123/wobblum/main/llms.txt).
 
 <p align="center">
-<img src="docs/img/menu.jpg" width="23%" alt="Main menu with three jellies on a cake stand"> <img src="docs/img/slurp.jpg" width="23%" alt="A jelly being slurped into its mouth"> <img src="docs/img/duel.jpg" width="23%" alt="Two players sharing one phone, each with their own tray"> <img src="docs/img/levels.jpg" width="23%" alt="Level map with stars"> <img src="docs/img/night.jpg" width="23%" alt="A puzzle at night, just after a slurp"> <img src="docs/img/gift.jpg" width="23%" alt="Daily gift calendar"> <img src="docs/img/friends.jpg" width="23%" alt="Ways to play with friends"> <img src="docs/img/party.jpg" width="23%" alt="Party race, just after being hit with goo"> <img src="docs/img/helpers.jpg" width="23%" alt="Hot cocoa melting the ice on a tray"> <img src="docs/img/shop.jpg" width="23%" alt="Shop with jelly finishes">
+<img src="docs/img/menu.jpg" width="23%" alt="Main menu with three jellies on a cake stand"> <img src="docs/img/modes.jpg" width="23%" alt="Five game modes with best scores"> <img src="docs/img/clock.jpg" width="23%" alt="Beat the Clock: a slurp adds seconds"> <img src="docs/img/dark.jpg" width="23%" alt="Lights Out: a dark tray lit by a small lamp"> <img src="docs/img/streak.jpg" width="23%" alt="A 12-day streak and today's goals"> <img src="docs/img/slurp.jpg" width="23%" alt="A jelly being slurped into its mouth"> <img src="docs/img/duel.jpg" width="23%" alt="Two players sharing one phone, each with their own tray"> <img src="docs/img/levels.jpg" width="23%" alt="Level map with stars"> <img src="docs/img/night.jpg" width="23%" alt="A puzzle at night, just after a slurp"> <img src="docs/img/gift.jpg" width="23%" alt="Daily gift calendar"> <img src="docs/img/friends.jpg" width="23%" alt="Ways to play with friends"> <img src="docs/img/party.jpg" width="23%" alt="Party race, just after being hit with goo"> <img src="docs/img/helpers.jpg" width="23%" alt="Hot cocoa melting the ice on a tray"> <img src="docs/img/shop.jpg" width="23%" alt="Shop with matching outfits">
 </p>
 
 ## 🍮 What is in the bowl
@@ -19,11 +19,22 @@ Every jelly is a real soft body. It stretches when you drag it, squashes when yo
 - **25 worlds, 500 levels.** Skewers, ice, padlocked mouths, mouths that nap by day or night, and rainbow mouths that eat anything.
 - **Team up or face off.** Solve one tray together on two phones, race for the same tray, or play a party race and throw goo at each other.
 - **Four helpers.** A spoon, hot cocoa, an alarm clock and a rainbow drop get you out of a jam.
-- **A shop** with hats, trays, jelly finishes, splashes and instruments. It takes sprinkles you earn by playing. Real money is never involved.
+- **A big shop.** Hats, faces, finishes, trails, splashes, instruments, trays, backdrops, and matching sets at 30% off. It takes sprinkles you earn by playing. Real money is never involved.
 - **Slurp streaks.** Feed jellies back to back and the tune climbs.
-- **A new tray each day**, plus a daily gift that never resets if you miss one.
+- **Daily streaks.** Clear any tray to keep the flame. Streaks unlock things the shop does not sell, and an ice pack covers a missed day.
+- **Three goals, a tray and a gift each day.**
 - **Fair scoring.** A computer solved every level, so "best" really is the fewest moves.
-- **Kind by design.** Unlimited undo and hints, no timer, a calm mode, and a fruit mark on every color for color-blind players.
+- **Kind by design.** Unlimited undo and hints on levels, a countdown that only ever gives a bonus (and can be turned off), a calm mode, and a fruit mark on every color for color-blind players.
+
+## ⏱️ Five ways to play
+
+| | |
+|---|---|
+| **Beat the Clock** | 60 seconds on a countdown. Every slurp adds more. |
+| **Speed Run** | Five trays, one stopwatch. |
+| **Last Bite** | Few moves, three hearts, no undo. |
+| **Lights Out** | The tray is dark and your finger is the lamp. |
+| **Zen** | Endless trays with no clock and no score. |
 
 ## 📱 On an iPhone
 
@@ -33,11 +44,11 @@ Haptics work on Android. On iPhone they depend on the iOS version, because Apple
 
 ## 🤖 On Android
 
-[Download the app](https://github.com/F0rger123/wobblum/releases/latest/download/wobblum.apk), open the file, and allow installs from your browser when the phone asks. New levels arrive in it by themselves.
+[Download the app](https://github.com/F0rger123/wobblum/releases/latest/download/wobblum.apk), open the file, and allow installs from your browser when the phone asks. You only download it once. New levels and features arrive in it by themselves.
 
 ## 🏁 Playing with friends
 
-Tap **Play with friends**, pick a mode, and send the link. The game starts when they open it.
+Tap **Friends**, pick a mode, and send the link. The game starts when they open it.
 
 | | |
 |---|---|
@@ -58,13 +69,15 @@ flowchart LR
 
 ## 🔄 How updates arrive
 
+Install once. After that the game looks for a new version when you open it, when you come back to it, and every few minutes while you play.
+
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'primaryColor':'#ffc93c','primaryTextColor':'#2b1a3d','primaryBorderColor':'#2b1a3d','lineColor':'#ff3f58'}}}%%
 flowchart LR
   A([A change is saved here]) --> B([Every level is checked])
   B --> C([The new version goes live])
   C --> D([Phones notice when opened])
-  D --> E([It swaps in at the main menu])
+  D --> E([It swaps in between puzzles])
 ```
 
 ## 🧪 Run it yourself

@@ -184,7 +184,7 @@ export class Jelly {
     return [this.px + this.cx + lx * (1 + this.a) + ly * this.sh + this.qx + ex, this.py + this.cy + ly * (1 - this.a * 0.85) + lx * this.sh * 0.5 + this.qy + ey];
   }
 
-  draw(ctx, { t = 0, topping, skin, mood = 'calm', look = [0, 0], glow = 0, shadow = true } = {}) {
+  draw(ctx, { t = 0, topping, skin, face, mood = 'calm', look = [0, 0], glow = 0, shadow = true } = {}) {
     const F = FLAVORS[this.c], U = this.U, x = this.px, y = this.py, [l, top, r, bot] = this.box;
     if (shadow) {
       ctx.save(); ctx.translate(0, U * 0.1); this.path(ctx); ctx.fillStyle = 'rgb(10 2 24 / .42)'; ctx.fill(); ctx.restore();
@@ -222,7 +222,7 @@ export class Jelly {
       const [mx, my] = this.warp((cx + 0.5) * U, (cy + 0.5) * U);
       ctx.save(); ctx.translate(mx, my); ctx.scale(U / 100, U / 100); ctx.globalAlpha = 0.72; ctx.fill(F.mark, 'evenodd'); ctx.restore();
     }
-    this.drawFace(ctx, F, t, mood, look, topping);
+    this.drawFace(ctx, F, t, mood, look, topping, FACES[face]);
     // Wet highlights.
     ctx.strokeStyle = 'rgb(255 255 255 / .92)'; ctx.fillStyle = 'rgb(255 255 255 / .92)'; ctx.lineCap = 'round'; ctx.lineWidth = U * 0.075;
     for (const [cx, cy] of this.cells) {
@@ -233,14 +233,15 @@ export class Jelly {
     }
   }
 
-  drawFace(ctx, F, t, mood, look, topping) {
+  drawFace(ctx, F, t, mood, look, topping, own = {}) {
     const [fx, fy] = this.warp(...this.face), s = (this.U / 100) * this.big, one = !this.bold;
     ctx.save(); ctx.translate(fx, fy); ctx.scale(s, s); ctx.rotate(this.sh * 0.6);
     const e = one ? -9 : -6, blink = mood !== 'wow' && Math.sin(t * 0.9 + this.seed * 5) > 0.985;
     ctx.fillStyle = ctx.strokeStyle = F.ink; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
-    for (const k of [-1, 1]) {
+    for (const k of own.solo ? [0] : [-1, 1]) {
       const ex = k * 16, wow = mood === 'wow' ? 1.25 : 1;
       if (mood === 'cold' || blink) { ctx.beginPath(); ctx.arc(ex, e - 2, 6, 0.3, 2.85); ctx.stroke(); continue; }
+      if (own.eye) { ctx.save(); ctx.translate(ex + look[0] * 3, e + look[1] * 3); ctx.scale(wow, wow); own.eye(ctx, F, k, t); ctx.restore(); continue; }
       ctx.beginPath(); ctx.ellipse(ex + look[0] * 3, e + look[1] * 3, 7 * wow, 9 * wow, 0, 0, 7); ctx.fill();
       ctx.save(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + look[0] * 4 - 2, e + look[1] * 4 - 3.5, 3 * wow, 0, 7); ctx.fill(); ctx.restore();
     }
@@ -249,7 +250,8 @@ export class Jelly {
     for (const k of [-1, 1]) { ctx.beginPath(); ctx.ellipse(k * 28, e + 11, 6, 4, 0, 0, 7); ctx.fill(); }
     ctx.restore();
     ctx.lineWidth = 4;
-    if (mood === 'wow') { ctx.beginPath(); ctx.ellipse(0, e + 13, 5, 7, 0, 0, 7); ctx.fill(); }
+    if (own.mouth) { ctx.save(); ctx.translate(0, e + 9); own.mouth(ctx, F, mood === 'wow'); ctx.restore(); }
+    else if (mood === 'wow') { ctx.beginPath(); ctx.ellipse(0, e + 13, 5, 7, 0, 0, 7); ctx.fill(); }
     else { ctx.beginPath(); ctx.arc(0, e + 7, 6, 0.35, 2.8); ctx.stroke(); }
     if (one && this.cells.length === 1) { ctx.save(); ctx.translate(0, 27); ctx.scale(0.62, 0.62); ctx.globalAlpha = 0.85; ctx.fill(F.mark, 'evenodd'); ctx.restore(); }
     if (topping && TOPPINGS[topping]) { ctx.translate(0, one ? -25 : -34); if (one) ctx.scale(0.72, 0.72); TOPPINGS[topping].draw(ctx); }
@@ -276,7 +278,15 @@ export const TOPPINGS = {
   donut: { name: 'Donut', price: 900, draw: c => { shape(c, 'M32-8A32 15 0 1 1-32-8 32 15 0 1 1 32-8Z', '#ffd9a0'); shape(c, 'M30-13Q30-1 20-4 12 4 2-2-8 5-16-3-30-1-30-13-22-26 0-26 22-26 30-13Z', '#ff8fd0', null); shape(c, 'M10-13A10 4 0 1 1-10-13 10 4 0 1 1 10-13Z', '#5b3a80', null); shape(c, 'M-22-14-17-17M16-8 21-10M-4-21 2-22M20-18 24-15', 'transparent', '#fff', 3.5); } },
   frog: { name: 'Frog hat', price: 950, draw: c => { shape(c, 'M-30 8Q-32-20 0-20 32-20 30 8 0-2-30 8Z', '#6fd63a'); for (const k of [-1, 1]) { c.save(); c.translate(k * 17, -22); shape(c, 'M10 0A10 10 0 1 1-10 0 10 10 0 1 1 10 0Z', '#a9f07a'); shape(c, 'M5 0A5 5 0 1 1-5 0 5 5 0 1 1 5 0Z', '#2b1a3d', null); c.restore(); } } },
   unicorn: { name: 'Unicorn horn', price: 1000, draw: c => { shape(c, 'M-11 3 2-46 13 3Q1 9-11 3Z', '#ffe9fb'); shape(c, 'M-8-6 11-13M-5-18 7-25', 'transparent', '#c986ff', 4); shape(c, 'M-30 8Q-28-10-13-8-14 4-30 8Z', '#8fe3ff'); } },
-  crown: { name: 'Crown', price: 0, gift: true, draw: c => { shape(c, 'M-26 6-30-24-13-10 0-32 13-10 30-24 26 6Z', '#ffcf2e'); shape(c, 'M5-6A5 5 0 1 1-5-6 5 5 0 1 1 5-6Z', '#ff3f58', '#2b1a3d', 2.5); } },
+  cat: { name: 'Cat ears', price: 480, draw: c => { for (const k of [-1, 1]) { c.save(); c.scale(k, 1); shape(c, 'M6 4Q8-22 30-38 38-14 30 10Z', '#4a4458'); shape(c, 'M15-2Q18-16 27-24 30-12 26 2Z', '#ff9fd0', null); c.restore(); } } },
+  tophat: { name: 'Top hat', price: 650, draw: c => { shape(c, 'M-22 0-25-42Q0-50 25-42L22 0Z', '#34304a'); shape(c, 'M-23-14Q0-8 23-14L22-4Q0 2-22-4Z', '#ff3f58', null); shape(c, 'M-38 2Q0-10 38 2 30 12 0 12-30 12-38 2Z', '#34304a'); } },
+  mushroom: { name: 'Mushroom', price: 750, draw: c => { shape(c, 'M-12 6-10-12H10L12 6Z', '#fff1d6'); shape(c, 'M-36-8Q-34-44 0-44 34-44 36-8 0-18-36-8Z', '#f0283c'); shape(c, 'M-14-26A7 7 0 1 1-28-22 7 7 0 1 1-14-26ZM9-34A7 6 0 1 1-5-34 7 6 0 1 1 9-34ZM28-20A6 6 0 1 1 16-21 6 6 0 1 1 28-20Z', '#fff', null); } },
+  viking: { name: 'Viking helmet', price: 1100, draw: c => { for (const k of [-1, 1]) { c.save(); c.scale(k, 1); shape(c, 'M22-10Q44-8 42-42 34-26 20-24Z', '#fff3d6'); c.restore(); } shape(c, 'M-28 6Q-30-30 0-32 30-30 28 6 0-4-28 6Z', '#b9c4d6'); shape(c, 'M-28 6Q0-6 28 6L27-3Q0-15-27-3ZM-5-31H5L4-10H-4Z', '#d99a2a', '#2b1a3d', 2.5); } },
+  duck: { name: 'Rubber duck', price: 1300, draw: c => { shape(c, 'M-26-2Q-34-18-24-20-14-14-6-18-14-44 8-44 26-42 22-24 34-6 16 6-16 10-26-2Z', '#ffd93b'); shape(c, 'M22-34Q38-34 36-27 28-22 20-25Z', '#ff8b1f'); shape(c, 'M14-34A3 3.500 0 1 1 8-34 3 3.500 0 1 1 14-34Z', '#2b1a3d', null); shape(c, 'M-10-8Q2 0 10-10', 'transparent', '#d99a00', 3.5); } },
+  ufo: { name: 'Flying saucer', price: 1600, draw: c => { shape(c, 'M-14-26Q-14-48 0-48 14-48 14-26Z', '#b8f7ff'); shape(c, 'M-5-32A3 5 0 1 1-6-32ZM6-32A3 5 0 1 1 5-32Z', '#2f930f', '#2f930f', 4); shape(c, 'M-38-18Q-20-32 0-32 20-32 38-18 22-6 0-6-22-6-38-18Z', '#a98bff'); for (const [x, f] of [[-20, '#ffdf5e'], [0, '#7dff9a'], [20, '#ff8fd0']]) { c.save(); c.translate(x, -17); shape(c, 'M4 0A4 4 0 1 1-4 0 4 4 0 1 1 4 0Z', f, '#2b1a3d', 2); c.restore(); } } },
+  dragon: { name: 'Dragon horns', price: 2000, draw: c => { for (const k of [-1, 1]) { c.save(); c.scale(k, 1); shape(c, 'M8 2Q12-20 32-28 42-36 38-50 54-34 44-18 34-4 24 8Z', '#ffcf5e'); shape(c, 'M17-9 26 0M27-20 37-10', 'transparent', '#c9761a', 3.5); c.restore(); } shape(c, 'M-10 2-6-18 0-30 6-18 10 2Q0-4-10 2Z', '#ff4d3d'); } },
+  flame: { name: 'Flame', price: 0, from: '7-day streak', draw: c => { shape(c, 'M0 8Q-28 4-22-18-18-28-12-30-12-20-6-20-8-42 10-54 8-38 18-28 26-16 20-2 14 8 0 8Z', '#ff6a1f'); shape(c, 'M0 5Q-13 2-10-10-4-14-2-24 10-16 11-6 10 4 0 5Z', '#ffd84a', null); } },
+  crown: { name: 'Crown', price: 0, from: 'Day 7 gift', draw: c => { shape(c, 'M-26 6-30-24-13-10 0-32 13-10 30-24 26 6Z', '#ffcf2e'); shape(c, 'M5-6A5 5 0 1 1-5-6 5 5 0 1 1 5-6Z', '#ff3f58', '#2b1a3d', 2.5); } },
 };
 const chance = n => { const h = Math.sin(n * 12.9898) * 43758.5453; return h - Math.floor(h); };
 /** Finishes sit inside the jelly, faint enough that its color and mark stay clear. */
@@ -317,12 +327,79 @@ export const SKINS = {
     } });
   } },
 };
+Object.assign(SKINS, {
+  tiger: { name: 'Tiger', price: 450, draw(c, j, F) {
+    c.fillStyle = `${F.ink}66`;
+    for (const [x, y] of j.cells) for (const [a, b, d] of [[0, .16, 1], [1, .3, -1], [0, .5, 1], [1, .66, -1], [0, .84, 1]]) {
+      c.beginPath(); c.moveTo(...j.warp((x + a) * j.U, (y + b - .06) * j.U)); c.quadraticCurveTo(...j.warp((x + a + d * .2) * j.U, (y + b - .05) * j.U), ...j.warp((x + a + d * .36) * j.U, (y + b + .05) * j.U)); c.quadraticCurveTo(...j.warp((x + a + d * .18) * j.U, (y + b + .05) * j.U), ...j.warp((x + a) * j.U, (y + b + .06) * j.U)); c.fill();
+    }
+  } },
+  snow: { name: 'Snow globe', price: 700, draw(c, j, F, t) {
+    c.fillStyle = '#fff';
+    j.cells.forEach(([x, y], i) => { for (let k = 0; k < 11; k++) {
+      const s = i * 23 + k * 11 + j.seed, down = (chance(s) + t * (0.08 + chance(s + 1) * 0.12)) % 1, [a, b] = j.warp((x + (chance(s + 2) + Math.sin(t * 1.3 + s) * 0.05 + 1) % 1) * j.U, (y + down) * j.U);
+      c.globalAlpha = 0.9 * Math.min(1, Math.sin(down * Math.PI) * 3); c.beginPath(); c.arc(a, b, j.U * (0.014 + chance(s + 4) * 0.026), 0, 7); c.fill();
+    } });
+  } },
+  disco: { name: 'Disco', price: 1200, draw(c, j, F, t) {
+    j.cells.forEach(([x, y], i) => { for (let q = 0; q < 16; q++) {
+      const u = q % 4 / 4, v = Math.floor(q / 4) / 4, on = Math.sin(t * 3 + chance(i * 16 + q) * 40), [a, b] = j.warp((x + u + .02) * j.U, (y + v + .02) * j.U);
+      c.fillStyle = on > 0 ? `rgb(255 255 255 / ${on * .5})` : `${F.deep}44`; c.fillRect(a, b, j.U * .21, j.U * .21);
+    } });
+  } },
+  lava: { name: 'Lava lamp', price: 1500, draw(c, j, F, t) {
+    const S = [F.deep, F.light, '#ffffff'];
+    j.cells.forEach(([x, y], i) => { for (let k = 0; k < 5; k++) {
+      const s = i * 13 + k * 9 + j.seed, [a, b] = j.warp((x + .5 + Math.sin(t * .7 + s) * .4) * j.U, (y + .5 + Math.sin(t * (.5 + chance(s) * .5) + s * 2) * .5) * j.U), r = j.U * (.1 + chance(s + 2) * .13);
+      const g = c.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, `${S[k % 3]}bb`); g.addColorStop(.7, `${S[k % 3]}88`); g.addColorStop(1, `${S[k % 3]}00`); c.fillStyle = g; c.beginPath(); c.arc(a, b, r, 0, 7); c.fill();
+    } });
+  } },
+  prism: { name: 'Northern lights', price: 2200, draw(c, j, F, t) {
+    c.lineCap = 'round'; const [l, top, r, b] = j.box;
+    ['#8dffcf', '#ffffff', '#c9a4ff', '#8fe3ff'].forEach((col, k) => { c.strokeStyle = col; c.globalAlpha = .42; c.lineWidth = j.U * .1; c.beginPath();
+      for (let q = 0; q <= 10; q++) { const x = l + (r - l) * q / 10, y = top + (b - top) * ((k + .5) / 4) + Math.sin(q * .8 + t * 1.6 + k * 1.9) * j.U * .13; c[q ? 'lineTo' : 'moveTo'](...j.warp(x, y)); } c.stroke(); });
+  } },
+  diamond: { name: 'Diamond', price: 0, from: '100-day streak', draw(c, j, F, t) {
+    j.cells.forEach(([x, y], i) => { const P4 = [[0, 0], [1, 0], [1, 1], [0, 1]], m = [x + .5 + Math.sin(t) * .06, y + .5 + Math.cos(t * .8) * .06];
+      P4.forEach((p, k) => { const q = P4[(k + 1) % 4]; c.fillStyle = `rgb(255 255 255 / ${.12 + .28 * (Math.sin(t * 1.8 + k * 1.6 + i) + 1) / 2})`; c.beginPath(); c.moveTo(...j.warp((x + p[0]) * j.U, (y + p[1]) * j.U)); c.lineTo(...j.warp((x + q[0]) * j.U, (y + q[1]) * j.U)); c.lineTo(...j.warp(m[0] * j.U, m[1] * j.U)); c.fill(); c.strokeStyle = 'rgb(255 255 255 / .55)'; c.lineWidth = j.U * .014; c.stroke(); }); });
+  } },
+});
+const ball = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+const HEART = P('M0 9C-14-2-8-11 0-5 8-11 14-2 0 9Z'), STAR5 = P('M0-11 3-4 11-3 5 2 7 10 0 5-7 10-5 2-11-3-3-4Z');
+const dot = (c, F) => { c.fillStyle = F.ink; c.beginPath(); c.ellipse(0, 0, 7, 9, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; ball(c, -2, -3.5, 3); };
+/** Eyes and mouths. The fruit mark always stays. */
+export const FACES = {
+  kawaii: { name: 'Sparkle eyes', price: 220, eye: (c, F) => { c.fillStyle = F.ink; c.beginPath(); c.ellipse(0, 0, 10, 12, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; ball(c, -3, -4.500, 4.2); ball(c, 3.5, 4, 2.4); }, mouth: c => { c.beginPath(); c.arc(-4.5, 0, 4.5, 0, 3.1); c.stroke(); c.beginPath(); c.arc(4.5, 0, 4.5, 0, 3.1); c.stroke(); } },
+  sleepy: { name: 'Sleepyhead', price: 260, eye: (c, F, k, t) => { c.beginPath(); c.moveTo(-8, 0); c.quadraticCurveTo(0, 7, 8, 0); c.stroke(); if (k > 0) { c.font = '900 13px sans-serif'; c.fillText('z', 12, -11 - t * 6 % 6); } } },
+  grumpy: { name: 'Grumpy', price: 300, eye: (c, F, k) => { dot(c, F); c.beginPath(); c.moveTo(-k * 9, -8); c.lineTo(k * 9, -15); c.lineWidth = 5; c.stroke(); }, mouth: (c, F, wow) => { c.beginPath(); if (wow) c.ellipse(0, 4, 6, 5, 0, 0, 7); else c.arc(0, 7, 7, 3.6, 5.8); c.stroke(); } },
+  stache: { name: 'Moustache', price: 380, mouth: c => { c.beginPath(); c.moveTo(0, -1); c.quadraticCurveTo(8, -7, 14, 0); c.quadraticCurveTo(20, 3, 23, -4); c.quadraticCurveTo(23, 11, 10, 9); c.quadraticCurveTo(3, 8, 0, 3); c.quadraticCurveTo(-3, 8, -10, 9); c.quadraticCurveTo(-23, 11, -23, -4); c.quadraticCurveTo(-20, 3, -14, 0); c.quadraticCurveTo(-8, -7, 0, -1); c.fill(); } },
+  vampire: { name: 'Little vampire', price: 500, mouth: c => { c.beginPath(); c.moveTo(-12, -2); c.quadraticCurveTo(0, 7, 12, -2); c.stroke(); c.fillStyle = '#fff'; for (const k of [-1, 1]) { c.beginPath(); c.moveTo(k * 9, 1); c.lineTo(k * 6, 11); c.lineTo(k * 3, 2); c.fill(); } } },
+  love: { name: 'Heart eyes', price: 550, eye: (c, F, k, t) => { const s = 1.05 + Math.sin(t * 6) * .1; c.scale(s, s); c.fillStyle = '#fff'; c.strokeStyle = F.ink; c.lineWidth = 6; c.stroke(HEART); c.fill(HEART); } },
+  star: { name: 'Star struck', price: 600, eye: (c, F, k, t) => { c.rotate(Math.sin(t * 2) * .25); c.strokeStyle = F.ink; c.lineWidth = 6; c.lineJoin = 'round'; c.stroke(STAR5); c.fillStyle = '#fff'; c.fill(STAR5); } },
+  robot: { name: 'Robot', price: 900, eye: (c, F, k, t) => { c.fillStyle = F.ink; c.fillRect(-9, -9, 18, 18); c.fillStyle = '#7dffd0'; c.fillRect(-5, -5 + (Math.sin(t * 2) + 1) * 2, 10, 6); }, mouth: (c, F) => { c.fillStyle = F.ink; c.fillRect(-13, -1, 26, 10); c.fillStyle = '#7dffd0'; for (let k = 0; k < 4; k++) c.fillRect(-10.5 + k * 5.6, 1.5, 3.4, 5); } },
+  cyclops: { name: 'Cyclops', price: 1000, solo: true, eye: (c, F) => { c.fillStyle = '#fff'; ball(c, 0, -4, 15); c.lineWidth = 4; c.beginPath(); c.arc(0, -4, 15, 0, 7); c.stroke(); c.fillStyle = F.ink; ball(c, 0, -3, 8); c.fillStyle = '#fff'; ball(c, -3, -7, 3.2); }, mouth: c => { c.beginPath(); c.arc(0, 4, 5, .3, 2.8); c.stroke(); } },
+};
+/** What a jelly leaves behind while you drag it. rise: how fast it floats up. */
+const FIRE = P('M0-12Q10-2 7 6 0 13-7 6-10-1-3-5Z');
+export const TRAILS = {
+  bubbles: { name: 'Bubbles', price: 200, colors: ['#ffffff', '#c9efff'], rise: 60, size: 9 },
+  sparkle: { name: 'Sparkles', price: 320, art: [P('M0-11Q1-1 11 0 1 1 0 11-1 1-11 0-1-1 0-11Z')], colors: ['#fff6c4', '#ffe05e', '#ffffff'], rise: 0, size: 11 },
+  hearts: { name: 'Love trail', price: 420, art: [HEART], colors: ['#ff5f8f', '#ffc1dd'], rise: 40, size: 10 },
+  paws: { name: 'Paw prints', price: 560, art: [P('M0-1C6-1 10 9 5 10 2 10-2 10-5 10-10 9-6-1 0-1ZM-5-4A2.500 3.500 0 1 1-10-4 2.500 3.500 0 1 1-5-4ZM0-8A2.500 3.500 0 1 1-5-8 2.500 3.500 0 1 1 0-8ZM6-8A2.500 3.500 0 1 1 1-8 2.500 3.500 0 1 1 6-8ZM11-4A2.500 3.500 0 1 1 6-4 2.500 3.500 0 1 1 11-4Z')], colors: ['#fff1d6', '#ffc89a'], rise: 0, size: 12, still: true },
+  fire: { name: 'Fire', price: 850, art: [FIRE], colors: ['#ff4a1f', '#ffa41c', '#ffe05e'], rise: 120, size: 15, still: true },
+  rainbow: { name: 'Rainbow road', price: 1400, colors: ['#ff3f58', '#ffa41c', '#ffe05e', '#6fd63a', '#2ea8ff', '#a765ff'], rise: 0, size: 24, ribbon: true },
+  phoenix: { name: 'Phoenix', price: 0, from: '30-day streak', art: [FIRE, STAR5], colors: ['#ff5fd0', '#a765ff', '#ffe05e', '#5fe0ff'], rise: 100, size: 16, still: true },
+};
 /** What flies out when a mouth slurps. Drawn 20 units across. */
 export const SPLASHES = {
   hearts: { name: 'Hearts', price: 180, art: [P('M0 9C-14-2-8-11 0-5 8-11 14-2 0 9Z')] },
   stars: { name: 'Stars', price: 260, art: [P('M0-11 3-4 11-3 5 2 7 10 0 5-7 10-5 2-11-3-3-4Z')] },
   confetti: { name: 'Confetti', price: 340, art: [P('M-8-3H8V3H-8Z'), P('M0-7 7 6H-7Z'), P('M-5-5H5V5H-5Z')], colors: ['#ff3f58', '#ffa41c', '#2ea8ff', '#a765ff', '#6fd63a', '#ffcf2e'] },
   notes: { name: 'Music notes', price: 420, art: [P('M-2 6A4 3.4 0 1 1-6 3L-3 3V-10L8-13V3A4 3.4 0 1 1 4 0H5V-7L0-6V6Z')] },
+  coins: { name: 'Gold coins', price: 500, art: [P('M9 0A9 9 0 1 1-9 0 9 9 0 1 1 9 0ZM-2-5V5H2V-5Z')], colors: ['#ffcf2e', '#ffe58a', '#e6a400'] },
+  bolts: { name: 'Lightning', price: 750, art: [P('M3-12-7 2H-1L-4 12 8-3H1Z')], colors: ['#ffe05e', '#8fe3ff', '#ffffff'] },
+  popcorn: { name: 'Popcorn', price: 800, art: [P('M-3-9C3-13 9-8 7-3 13 1 8 9 2 7-1 13-9 9-7 3-13 0-9-8-3-9Z')], colors: ['#fff6dc', '#ffe9a8', '#ffd36b'] },
+  flutter: { name: 'Butterflies', price: 950, art: [P('M0 0C-4-14-15-10-11-1-15 8-5 13 0 3 5 13 15 8 11-1 15-10 4-14 0 0Z')], colors: ['#ff8fd0', '#8fe3ff', '#d9b8ff', '#ffd06b'] },
   donuts: { name: 'Donuts', price: 650, art: [P('M10 0A10 10 0 1 1-10 0 10 10 0 1 1 10 0ZM-4 0A4 4 0 1 0 4 0 4 4 0 1 0-4 0Z')], colors: ['#ff8fd0', '#ffd9a0', '#a9663a', '#fff6dc'] },
 };
 export const TRAYS = {
@@ -336,4 +413,52 @@ export const TRAYS = {
   peach: { name: 'Peach', price: 700, rim: '#ff8f6b', rim2: '#ffc0a3', bed: '#5a2015', dip: '#702c1f' },
   neon: { name: 'Neon', price: 900, rim: '#17171f', rim2: '#3dff9e', bed: '#08080c', dip: '#14141f' },
   gold: { name: 'Gold', price: 1200, rim: '#d99a00', rim2: '#ffe07a', bed: '#3d2600', dip: '#523500' },
+  candy: { name: 'Candy cane', price: 800, rim: '#fff', rim2: '#ffd0da', bed: '#4a1022', dip: '#61182f', edge: (c, W, H) => { c.strokeStyle = '#ff3f58'; c.lineWidth = 22; for (let q = -H; q < W; q += 58) { c.beginPath(); c.moveTo(q, H); c.lineTo(q + H, 0); c.stroke(); } } },
+  checker: { name: 'Race day', price: 1000, rim: '#f4f0fa', rim2: '#fff', bed: '#1c1c26', dip: '#2a2a37', edge: (c, W, H) => { c.fillStyle = '#23202e'; for (let y = 0; y * 24 < H; y++) for (let x = y % 2; x * 24 < W; x += 2) c.fillRect(x * 24, y * 24, 24, 24); } },
+  magma: { name: 'Magma', price: 1500, rim: '#3b1a1a', rim2: '#ff7a2b', bed: '#200a0a', dip: '#331010', edge: (c, W, H) => { c.lineCap = 'round'; for (const [col, w] of [['#ff4a1f', 9], ['#ffd34a', 3]]) { c.strokeStyle = col; c.lineWidth = w; for (let k = 0; k < 26; k++) { const x = chance(k) * W, y = chance(k + 40) * H; c.beginPath(); c.moveTo(x, y); c.lineTo(x + chance(k + 9) * 60 - 30, y + 24); c.lineTo(x + chance(k + 19) * 80 - 40, y + 56); c.stroke(); } } } },
+  cosmos: { name: 'Deep space', price: 1800, rim: '#30207a', rim2: '#a58bff', bed: '#0a0724', dip: '#130d38', edge: (c, W, H) => stars(c, W, H, 70), floor: (c, W, H) => stars(c, W, H, 60) },
+  aurora: { name: 'Aurora', price: 0, from: '60-day streak', rim: '#1fae9a', rim2: '#d5fff2', bed: '#0a1f3d', dip: '#102a50', edge: (c, W, H) => { const g = c.createLinearGradient(0, 0, W, H); ['#36f0b0', '#36b0ff', '#a765ff', '#ff6fc8', '#36f0b0'].forEach((q, k) => g.addColorStop(k / 4, q)); c.fillStyle = g; c.fillRect(0, 0, W, H); } },
 };
+function stars(c, W, H, n) { for (let k = 0; k < n; k++) { c.fillStyle = k % 5 ? '#fff' : '#ffe98a'; c.globalAlpha = .3 + chance(k + 3) * .7; ball(c, chance(k) * W, chance(k + 77) * H, 1.5 + chance(k + 9) * 3); } c.globalAlpha = 1; }
+/** Colors for the page behind everything. All light enough for dark text. */
+export const PAGES = {
+  bubblegum: { name: 'Bubblegum', price: 300, page: '#ffa8d8', page2: '#ff93cc' },
+  minty: { name: 'Mint chip', price: 300, page: '#a2ecc9', page2: '#83ddb2', look: 'chips' },
+  ocean: { name: 'Ocean', price: 500, page: '#7fd4ff', page2: '#a6e4ff', look: 'waves' },
+  picnic: { name: 'Picnic', price: 600, page: '#ffb0ae', page2: '#ff8f8f', look: 'checks' },
+  sunset: { name: 'Sunset', price: 800, page: '#ffb27a', page2: '#ff9fc0', look: 'glow' },
+  galaxy: { name: 'Stardust', price: 1200, page: '#c3a8ff', page2: '#fff3b8', look: 'stars' },
+};
+/** Matching outfits. 30% off whatever you do not own yet. */
+export const SETS = {
+  space: { name: 'Space cadet', wear: { topping: 'ufo', skin: 'galaxy', trail: 'sparkle', splash: 'stars', tray: 'cosmos', page: 'galaxy' } },
+  kitty: { name: 'Kitty cafe', wear: { topping: 'cat', face: 'kawaii', trail: 'paws', voice: 'meow', tray: 'rose', page: 'bubblegum' } },
+  sweet: { name: 'Sweet shop', wear: { topping: 'donut', skin: 'candy', splash: 'donuts', voice: 'box', tray: 'candy', page: 'picnic' } },
+  sea: { name: 'Bath time', wear: { topping: 'duck', skin: 'soda', trail: 'bubbles', voice: 'drops', tray: 'lagoon', page: 'ocean' } },
+  dragon: { name: "Dragon's lair", wear: { topping: 'dragon', skin: 'lava', face: 'grumpy', trail: 'fire', tray: 'magma', page: 'sunset' } },
+  party: { name: 'Disco night', wear: { topping: 'tophat', skin: 'disco', face: 'star', trail: 'rainbow', splash: 'confetti', voice: 'synth' } },
+};
+export function setPrice(id, owned, priceOf) {
+  return Math.round(Object.entries(SETS[id].wear).filter(([kind, it]) => !owned(kind, it)).reduce((a, [kind, it]) => a + priceOf(kind, it), 0) * 0.7 / 10) * 10;
+}
+/** Paints a tray of w by h cells with a margin of M around it. */
+export function paintTray(c, T, w, h, rocks = [], U = 100, M = 60) {
+  const W = w * U + 2 * M, H = h * U + 2 * M, round = (x, y, a, b, r) => { c.beginPath(); c.roundRect(x, y, a, b, r); };
+  round(4, 12, W - 8, H - 14, 46); c.fillStyle = 'rgb(43 26 61 / .3)'; c.fill();
+  round(4, 2, W - 8, H - 14, 46); c.fillStyle = T.rim; c.fill();
+  if (T.edge) { c.save(); c.clip(); T.edge(c, W, H); c.restore(); }
+  round(10, 7, W - 20, H - 24, 41); c.strokeStyle = T.rim2; c.lineWidth = 6; c.stroke();
+  c.translate(M, M);
+  round(-8, -8, w * U + 16, h * U + 16, 34); c.fillStyle = T.bed; c.fill();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { round(x * U + 7, y * U + 7, 86, 86, 26); c.fillStyle = T.dip; c.fill(); }
+  if (T.floor) T.floor(c, w * U, h * U);
+  for (const [x, y] of rocks) {
+    c.save(); c.translate(x * U, y * U);
+    round(10, 18, 80, 76, 14); c.fillStyle = 'rgb(0 0 0 / .35)'; c.fill();
+    round(10, 24, 80, 64, 14); c.fillStyle = '#cbbfdc'; c.fill();
+    round(10, 8, 80, 66, 14); c.fillStyle = '#fffdf8'; c.fill();
+    c.fillStyle = '#dcd1ea';
+    for (const [a, b, q] of [[28, 26, 4], [52, 20, 3], [70, 34, 4], [38, 46, 3], [60, 56, 4], [26, 60, 3], [78, 58, 3]]) ball(c, a, b, q);
+    c.restore();
+  }
+}

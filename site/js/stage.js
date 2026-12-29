@@ -79,7 +79,7 @@ export class Stage {
     this.jellies.forEach((j, i) => {
       const lift = Math.max(0, this.home[i][1] - j.py);
       c.save(); c.globalAlpha = 0.28 * (1 - lift / 60); c.beginPath(); c.ellipse(j.px + j.cx, FLOOR + 1, j.rad * (1 - lift / 160), 10, 0, 0, 7); c.fillStyle = '#4b1f7a'; c.fill(); c.restore();
-      j.draw(c, { t, shadow: false, look: this.look, mood: this.held?.j === j || this.hop[i].t >= 0.15 ? 'wow' : 'calm', topping: i === 2 ? save.topping || 'cherry' : '', skin: save.skin });
+      j.draw(c, { t, shadow: false, look: this.look, mood: this.held?.j === j || this.hop[i].t >= 0.15 ? 'wow' : 'calm', topping: i === 2 ? save.topping || 'cherry' : '', skin: save.skin, face: save.face });
     });
   }
 }

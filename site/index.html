@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Wobblum</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="A free jelly puzzle. Slide each wobbling jelly to the mouth that matches and watch it get slurped. No ads, no timer, works offline.">
+<meta name="description" content="A free jelly puzzle. Slide each wobbling jelly to the mouth that matches and watch it get slurped. No ads, works offline.">
 <meta name="theme-color" content="#ffc93c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -36,19 +36,30 @@
 <symbol id="i-invite" viewBox="0 0 24 24"><path d="M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2.5 20c0-8 13-8 13 0M19 8v7M15.5 11.5h7"/></symbol>
 <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5ZM9 4v13.5M15 6.5V20"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21.500c-9 0-8.500-8-5-12 .5 2 1.500 2.500 2.500 2.500C9 7 11 4 14 2.500c0 4 5 5.500 5 11 0 5-3 8-7 8Z"/></symbol>
+<symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2.500v19M3.800 7.200l16.400 9.600M20.200 7.200 3.800 16.800M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M20 13.500a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 9v4.500l3 2M9.500 2.500h5M12 2.500v3"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.500 2.500 5 13.500h6L10 21.500l9-11.500h-6Z"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.500C-2 11 5 2 12 7.500 19 2 26 11 12 20.500Z"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M14.500 3.500a9 9 0 1 0 6 11.500 8 8 0 0 1-6-11.500Z"/></symbol>
+<symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19C3 8 10 4 20.500 4 21 15 15 21 7.500 17.500M4 21c2-6 6-9 10-11"/></symbol>
+<symbol id="i-modes" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.500 7l-1 3c-1 2.500-3.500 2-4.500 0l-.5-1h-7L8 17c-1 2-3.500 2.500-4.500 0l-1-3A5 5 0 0 1 7 7ZM8.500 9.800v4M6.500 11.800h4M15.500 11.800h.1M18 11.800h.1"/></symbol>
 </defs></svg>
 
 <main id="home" class="screen">
   <div class="top">
     <span class="purse" aria-label="Sprinkles"><i></i><b data-purse>0</b></span>
-    <button class="round call-in" id="invite" aria-label="Invite friends"><svg><use href="#i-invite"/></svg>Invite</button>
+    <button class="round flames" id="streak"></button>
+    <button class="round call-in" id="invite" aria-label="Invite friends"><svg><use href="#i-invite"/></svg></button>
     <button class="round" id="open-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </div>
   <h1 id="logo" aria-label="Wobblum"></h1>
   <canvas id="stage" aria-hidden="true"></canvas>
   <button id="play" class="jb cherry big"></button>
   <div class="tiles">
-    <button class="jb pink tile wide" id="race"><svg><use href="#i-flag"/></svg><span>Play with friends<small>Team up or race, by link</small></span></button>
+    <button class="jb pink tile" id="race"><svg><use href="#i-flag"/></svg><span>Friends<small>Team or race</small></span></button>
+    <button class="jb cream tile" id="modes"><svg><use href="#i-modes"/></svg><span>Modes<small>Beat the clock</small></span></button>
     <button class="jb mango tile" id="daily"></button>
     <button class="jb lime tile" id="gift"></button>
     <button class="jb blue tile" id="open-map"><svg><use href="#i-map"/></svg><span>Levels</span></button>
@@ -73,7 +84,8 @@
     <h2 id="title"></h2>
     <span id="tide" class="purse" hidden></span>
   </div>
-  <div class="hud"><p id="tally"></p><p id="left"></p></div>
+  <div class="hud"><p id="tally"></p><p id="bonus" hidden></p><p id="left"></p></div>
+  <div id="run" hidden><span id="run-main"></span><div class="meter"><i id="fuse"></i></div><b id="run-score"></b><em id="plus" aria-hidden="true"></em></div>
   <div id="rival" hidden><span>You</span><b id="score-me">0</b><div id="pips-me"></div><span>Friend</span><b id="score-them">0</b><div id="pips-them"></div></div>
   <p id="lesson" hidden></p>
   <div class="ring"><div id="board"></div><p id="call" class="call" aria-live="assertive"></p></div>

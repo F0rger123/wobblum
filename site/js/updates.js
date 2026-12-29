@@ -7,7 +7,14 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const canRemind = () => !!app || !!PUSH_URL && 'PushManager' in window && 'Notification' in window;
 
-/** Looks for a new release on launch, on return to the app, and every 20 minutes while open. */
+let reg = null;
+/** Asks for a new release now. True if one is on its way. */
+export async function checkNow() {
+  if (!reg) return false;
+  await reg.update();
+  return !!(reg.installing || reg.waiting);
+}
+/** Looks for a new release on launch, on return to the app, when back online, and every 5 minutes while open. */
 export async function keepFresh({ onUpdated, canReload }) {
   if (!('serviceWorker' in navigator)) return;
   let had = !!navigator.serviceWorker.controller;
@@ -20,10 +27,11 @@ export async function keepFresh({ onUpdated, canReload }) {
   });
   setInterval(settle, 1000);
   // Only stamped releases have a runnable worker, so this fails quietly in local development.
-  const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => null);
+  reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => null);
   const check = () => reg?.update().catch(() => {});
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-  setInterval(check, 20 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) settle(); else check(); });
+  addEventListener('online', check);
+  setInterval(check, 5 * 60e3);
   try {
     const { version, news } = await (await fetch('version.json')).json();
     if (save.version && save.version !== version) onUpdated(news);
@@ -37,7 +45,7 @@ const bytes = b64 => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '
 
 export async function setReminders(on) {
   if (app) { save.push = on; persist(); app.remind(on); return; }
-  const reg = await navigator.serviceWorker.ready;
+  reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (on) {
     if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked. Allow them in your phone settings.');

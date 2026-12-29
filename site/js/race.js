@@ -44,6 +44,7 @@ export function setupRace(ui) {
     };
     tick();
   }
+  function stopCount() { clearTimeout(clock); }
   function reward(amount) { save.sprinkles += amount; persist(); }
 
   /* ---- Challenges: play a tray against the clock, then send it to a friend ---- */
@@ -393,7 +394,7 @@ export function setupRace(ui) {
       r.link.send({ t: 'done', ms: r.mine });
       if (r.host) judge();
     },
-    leave, move,
+    leave, move, countdown, stopCount,
     invited(text) { const code = cleanCode(text); if (ROOMS_URL && validCode(code)) join(code); else menu(); },
     dared(text) { const c = readChallenge(text); if (c) dared(c.n, c.ms); else menu(); },
   };

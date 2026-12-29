@@ -1,5 +1,6 @@
 // Progress lives on the device only.
 import { dayKey } from './day.js';
+import { ALL_DONE, GOALS, PACK, advance, alive, goalsFor } from './daily-rules.js';
 import { app } from './native.js';
 import { reminder } from './reminder.js';
 export { dayKey };
@@ -11,6 +12,7 @@ const fresh = {
   sprinkles: 0, toppings: [], topping: '', trays: ['plum'], tray: 'plum', gift: { count: 0, last: '' }, chests: [], racesWon: 0,
   skins: [], skin: '', splashes: [], splash: '', voices: [], voice: '', music: false,
   helpers: { spoon: 2, cocoa: 2, alarm: 2, rainbow: 2 }, deal: null, welcomed: false, friendDay: '', teamBest: 0,
+  faces: [], face: '', trails: [], trail: '', pages: [], page: '', modes: {}, quick: {}, timer: true, run: null, goals: null,
 };
 let data = {};
 try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first run or blocked storage */ }
@@ -18,13 +20,59 @@ export const save = { ...structuredClone(fresh), ...data };
 
 export const dayNumber = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 
-export function streak() {
+/* Play streaks. Clearing any tray counts for the day. */
+if (!save.run) {
+  // Before streaks had their own record they were counted from daily trays.
   const d = new Date();
-  let n = 0;
+  let count = 0;
   if (!save.daily[dayKey(d)]) d.setDate(d.getDate() - 1);
-  while (save.daily[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
-  return n;
+  const last = dayNumber(d);
+  while (save.daily[dayKey(d)]) { count++; d.setDate(d.getDate() - 1); }
+  save.run = { count, last: count ? last : 0, best: count, packs: 1, claimed: [] };
 }
+export const streak = () => alive(save.run, dayNumber());
+let news = null;
+/** Call when any tray is cleared. Pays whatever the streak has earned. */
+export function markDay() {
+  const r = advance(save.run, dayNumber());
+  if (!r) return;
+  save.run = r.run;
+  if (r.reward) {
+    save.sprinkles += r.reward.pay;
+    save.run.packs = Math.min(PACK.max, save.run.packs + (r.reward.packs || 0));
+    if (r.reward.item) { const [kind, id] = r.reward.item; if (!save[kind].includes(id)) save[kind].push(id); }
+    if (r.reward.helpers) for (const k in save.helpers) save.helpers[k]++;
+  }
+  news = r;
+  persist();
+}
+/** What the streak just did, once. */
+export function streakNews() { const n = news; news = null; return n; }
+
+/* Three goals a day. Progress is kept until midnight. */
+export function goals() {
+  if (save.goals?.day !== dayNumber()) save.goals = { day: dayNumber(), did: {}, paid: [], chest: false };
+  return goalsFor(save.goals.day).map(id => ({ id, ...GOALS[id], did: Math.min(GOALS[id].goal, save.goals.did[id] || 0), paid: save.goals.paid.includes(id) }));
+}
+export const goalReady = () => goals().some(g => g.did >= g.goal && !g.paid);
+/** Returns the goal if this finished it. */
+export function bump(id, by = 1, most = false) {
+  const g = goals().find(q => q.id === id);
+  if (!g || g.did >= g.goal) return null;
+  save.goals.did[id] = most ? Math.max(save.goals.did[id] || 0, by) : (save.goals.did[id] || 0) + by;
+  return save.goals.did[id] >= g.goal ? g : null;
+}
+export function claimGoal(id) {
+  const g = goals().find(q => q.id === id);
+  if (!g || g.paid || g.did < g.goal) return null;
+  save.goals.paid.push(id); save.sprinkles += g.pay;
+  let helper = null;
+  if (save.goals.paid.length === 3 && !save.goals.chest) { save.goals.chest = true; save.sprinkles += ALL_DONE; helper = ['spoon', 'cocoa', 'alarm', 'rainbow'][save.goals.day % 4]; save.helpers[helper]++; }
+  persist();
+  return { helper };
+}
+/** Hours and minutes until the next local midnight. */
+export function untilMidnight() { const n = new Date(), m = Math.max(1, Math.ceil((new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n) / 6e4)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
 /* Daily gifts. Missing a day never resets them; the next gift simply waits. */
 export const GIFTS = [30, 45, 60, 80, 100, 130, 250];
@@ -45,7 +93,7 @@ export function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode */ }
   // The service worker cannot read localStorage, so leave it a summary for writing reminders.
   const next = Array.from({ length: TOTAL }, (_, n) => n).find(n => !save.best[n]);
-  const note = { streak: streak(), lastDaily: Object.keys(save.daily).sort().pop() || '', lastGift: save.gift.last, next: next === undefined ? null : next + 1, lastPlayed: save.lastPlayed };
+  const note = { streak: streak(), lastDay: save.run.count ? dayKey(new Date(Date.now() - (dayNumber() - save.run.last) * 864e5)) : '', lastDaily: Object.keys(save.daily).sort().pop() || '', lastGift: save.gift.last, next: next === undefined ? null : next + 1, lastPlayed: save.lastPlayed };
   if (app) {
     // The Android app shows its own reminder, so hand it the words for the next one.
     const at = new Date();

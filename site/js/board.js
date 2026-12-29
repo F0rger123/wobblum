@@ -1,6 +1,6 @@
 // Draws a puzzle on canvas and turns drags and arrow keys into moves.
 import { ANY, SIDES, blockedGrid, fits, gateFrom, isAnchored, isOpen, reach } from './engine.js';
-import { FLAVORS, Jelly, SPLASHES, TRAYS } from './jelly.js';
+import { FLAVORS, Jelly, SPLASHES, TRAILS, TRAYS, paintTray } from './jelly.js';
 import { save } from './store.js';
 
 const U = 100, M = 60;
@@ -41,6 +41,8 @@ export class Board {
     this.words = [];
     this.quake = this.goo = this.chill = 0;
     this.aim = this.mine = null;
+    this.dark = false; this.flare = 1;
+    this.lamp = [level.w * U / 2, level.h * U / 2]; this.lampTo = [...this.lamp];
     if (this.turning) this.turn(0);
     this.gates = level.gates.map(() => ({ b: 0, v: 0, shut: 0 }));
     this.jellies = level.rafts.map((r, i) => {
@@ -72,31 +74,16 @@ export class Board {
     this.canvas.style.width = `${W * s}px`; this.canvas.style.height = `${H * s}px`;
     this.canvas.width = Math.round(W * s * dpr); this.canvas.height = Math.round(H * s * dpr);
     this.k = this.canvas.width / W;
-    this.drawTray(W, H);
+    this.drawTray();
   }
 
   /** The tray never changes during a puzzle, so it is painted once. */
-  drawTray(W, H) {
-    const T = TRAYS[save.tray] || TRAYS.plum, { w, h, rocks } = this.level;
+  drawTray() {
     const cv = this.tray = document.createElement('canvas');
     cv.width = this.canvas.width; cv.height = this.canvas.height;
     const c = cv.getContext('2d');
     c.scale(this.k, this.k);
-    round(c, 4, 12, W - 8, H - 14, 46); c.fillStyle = 'rgb(43 26 61 / .3)'; c.fill();
-    round(c, 4, 2, W - 8, H - 14, 46); c.fillStyle = T.rim; c.fill();
-    round(c, 10, 7, W - 20, H - 24, 41); c.strokeStyle = T.rim2; c.lineWidth = 6; c.stroke();
-    c.translate(M, M);
-    round(c, -8, -8, w * U + 16, h * U + 16, 34); c.fillStyle = T.bed; c.fill();
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { round(c, x * U + 7, y * U + 7, 86, 86, 26); c.fillStyle = T.dip; c.fill(); }
-    for (const [x, y] of rocks) {
-      c.save(); c.translate(x * U, y * U);
-      round(c, 10, 18, 80, 76, 14); c.fillStyle = 'rgb(0 0 0 / .35)'; c.fill();
-      round(c, 10, 24, 80, 64, 14); c.fillStyle = '#cbbfdc'; c.fill();
-      round(c, 10, 8, 80, 66, 14); c.fillStyle = '#fffdf8'; c.fill();
-      c.fillStyle = '#dcd1ea';
-      for (const [a, b, q] of [[28, 26, 4], [52, 20, 3], [70, 34, 4], [38, 46, 3], [60, 56, 4], [26, 60, 3], [78, 58, 3]]) { c.beginPath(); c.arc(a, b, q, 0, 7); c.fill(); }
-      c.restore();
-    }
+    paintTray(c, TRAYS[save.tray] || TRAYS.plum, this.level.w, this.level.h, this.level.rocks, U, M);
   }
 
   sync(state, instant) {
@@ -209,6 +196,21 @@ export class Board {
     }
   }
 
+  /** Drops a little of the chosen trail as a jelly is dragged. */
+  trace(d) {
+    const T = TRAILS[save.trail], x = d.x * U, y = d.y * U;
+    if (!T || calm() || this.drops.length > 200) return;
+    d.tx ??= x; d.ty ??= y;
+    const far = Math.hypot(x - d.tx, y - d.ty);
+    if (far < (T.ribbon ? 10 : 24)) return;
+    d.tx = x; d.ty = y; d.nth = (d.nth || 0) + 1;
+    const cells = this.jellies[d.i].cells;
+    for (const [cx, cy] of T.ribbon ? [cells[0]] : [cells[d.nth % cells.length], cells[(d.nth * 3 + 1) % cells.length]]) {
+      const at = T.ribbon ? T.colors.map((c, k) => [c, (k - 2.5) * 13]) : [[T.colors[(d.nth + cx) % T.colors.length], 0]];
+      for (const [c, off] of at) this.drops.push({ x: x + (cx + .5) * U + (T.ribbon ? off : (Math.random() - .5) * 60), y: y + (cy + .5) * U + (T.ribbon ? off : (Math.random() - .5) * 60), vx: 0, vy: 0, rise: T.rise, r: T.ribbon ? 11 : T.size * (.7 + Math.random() * .6), life: 1, fade: T.ribbon ? 2.4 : 1.5, c, spin: T.still ? 0 : Math.random() * 7, still: T.still, plain: T.ribbon, low: true, art: T.art && T.art[d.nth % T.art.length] });
+    }
+  }
+
   leave(i, gate, from) {
     const j = this.jellies[i], side = this.level.gates[gate].side;
     const w = Math.max(...j.cells.map(c => c[0])) + 1, h = Math.max(...j.cells.map(c => c[1])) + 1;
@@ -250,6 +252,7 @@ export class Board {
   }
 
   down(e) {
+    if (this.level) this.lampTo = this.point(e);
     if (this.drag || this.locked || !this.level) return;
     const [x, y] = this.point(e), i = this.at(x, y);
     if (i < 0) return;
@@ -276,6 +279,7 @@ export class Board {
 
   move(e) {
     const d = this.drag;
+    if (this.level && (!d || e.pointerId === d.id)) this.lampTo = this.point(e);
     if (!d || e.pointerId !== d.id) return;
     const raft = this.level.rafts[d.i], [wx, wy] = this.point(e), j = this.jellies[d.i];
     const tx = raft.axis === 'v' ? d.from.x : d.from.x + (wx - d.sx) / U;
@@ -311,6 +315,7 @@ export class Board {
       }
     }
     j.to(d.x * U, d.y * U);
+    this.trace(d);
     // Pushing on something solid squashes the jelly and prods whatever it is leaning on.
     const px = Math.max(-1, Math.min(1, (tx - d.x) * 1.2)), py = Math.max(-1, Math.min(1, (ty - d.y) * 1.2));
     j.pressX = px; j.pressY = py; j.asleep = false;
@@ -390,9 +395,12 @@ export class Board {
     this.quake = Math.max(0, this.quake - dt * 3.2);
     this.goo = Math.max(0, this.goo - dt); this.chill = Math.max(0, this.chill - dt);
     if (this.turning) { this.turning -= dt; if (this.turning <= 0) { this.drag = null; this.sync(this.state); this.turn(0); } }
+    this.flare = Math.max(0, this.flare - dt * 0.9);
+    if (this.focus >= 0 && this.jellies[this.focus]) { const j = this.jellies[this.focus]; this.lampTo = [j.px + j.cx, j.py + j.cy]; }
+    if (this.dark) for (const k of [0, 1]) this.lamp[k] += (this.lampTo[k] - this.lamp[k]) * (1 - Math.exp(-dt * 16));
     for (const w of this.words) w.t += dt;
     this.words = this.words.filter(w => w.t < 1.15);
-    for (const p of this.drops) { p.x += p.vx * dt; p.y += p.vy * dt; const f = Math.exp(-dt * 4.5); p.vx *= f; p.vy *= f; p.life -= dt * p.fade; p.spin += dt * 5; }
+    for (const p of this.drops) { p.x += p.vx * dt; p.y += p.vy * dt; const f = Math.exp(-dt * 4.5); p.vx *= f; p.vy *= f; if (p.rise) p.y -= p.rise * dt; p.life -= dt * p.fade; if (!p.still) p.spin += dt * 5; }
     this.drops = this.drops.filter(p => p.life > 0);
   }
 
@@ -402,6 +410,7 @@ export class Board {
     this.jellies[l.i].squeeze = 0;
     this.gates[l.gate].v = 15;
     this.quake = Math.max(this.quake, 0.45);
+    this.flare = 1;
     this.splash(x, y, [F.fill, F.light, F.fill], 20, 520);
     for (const j of this.jellies) if (!j.hidden && !j.frozen) j.poke(x, y, 190);
     this.hooks.onGone(l.i, x, y);
@@ -420,6 +429,7 @@ export class Board {
     c.drawImage(this.tray, qx, qy);
     c.setTransform(this.k, 0, 0, this.k, M * this.k + qx, M * this.k + qy);
     if (this.ghost) { c.save(); c.globalAlpha = 0.35 + Math.sin(t * 6) * 0.12; this.ghost.draw(c, { t, shadow: false }); c.restore(); }
+    this.drawDrops(c, true);
     const order = this.jellies.map((_, i) => i).filter(i => !this.jellies[i].hidden && !this.leaving.some(l => l.i === i));
     if (this.drag) { order.splice(order.indexOf(this.drag.i), 1); order.push(this.drag.i); }
     for (const l of this.leaving) {
@@ -429,14 +439,8 @@ export class Board {
     }
     for (const i of order) this.drawJelly(c, i, t, this.drag?.i === i ? 'wow' : 'calm');
     this.level.gates.forEach((g, k) => this.drawGate(c, g, this.gates[k], W, H, t));
-    for (const p of this.drops) {
-      c.globalAlpha = Math.min(1, p.life * 2); c.fillStyle = p.c;
-      const r = p.r * (0.4 + p.life * 0.6);
-      if (p.art) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin * 0.4); c.scale(r / 7, r / 7); c.fill(p.art, 'evenodd'); c.restore(); }
-      else if (p.shard) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin); c.fillRect(-r * .8, -r * .5, r * 1.6, r); c.restore(); }
-      else { c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.fillStyle = 'rgb(255 255 255 / .7)'; c.beginPath(); c.arc(p.x - r * .3, p.y - r * .35, r * .28, 0, 7); c.fill(); }
-    }
-    c.globalAlpha = 1;
+    this.drawDrops(c, false);
+    if (this.dark) this.drawDark(c, W, H, t);
     if (this.goo) this.drawGoo(c);
     if (this.chill) {
       c.save(); c.globalAlpha = Math.min(0.62, this.chill * 2); round(c, -8, -8, W + 16, H + 16, 34); c.fillStyle = '#c4f0ff'; c.fill(); c.clip();
@@ -450,6 +454,26 @@ export class Board {
       c.font = `900 ${w.size}px ${this.font ||= getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
       c.lineWidth = w.size * 0.28; c.strokeStyle = '#2b1a3d'; c.strokeText(w.text, 0, 4); c.fillStyle = '#ffcf2e'; c.fillText(w.text, 0, 0); c.restore();
     }
+  }
+
+  drawDrops(c, low) {
+    for (const p of this.drops) {
+      if (!!p.low !== low) continue;
+      c.globalAlpha = Math.min(1, p.life * 2); c.fillStyle = p.c;
+      const r = p.r * (0.4 + p.life * 0.6);
+      if (p.art) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin * 0.4); c.scale(r / 7, r / 7); c.fill(p.art, 'evenodd'); c.restore(); }
+      else if (p.shard) { c.save(); c.translate(p.x, p.y); c.rotate(p.spin); c.fillRect(-r * .8, -r * .5, r * 1.6, r); c.restore(); }
+      else { c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); if (p.plain) continue; c.fillStyle = 'rgb(255 255 255 / .7)'; c.beginPath(); c.arc(p.x - r * .3, p.y - r * .35, r * .28, 0, 7); c.fill(); }
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Lights Out: only the ground around the finger can be seen, until a slurp flares. */
+  drawDark(c, W, H, t) {
+    const [x, y] = this.lamp, r = U * (1.75 + (calm() ? 0 : Math.sin(t * 9) * 0.03)), k = 0.97 * (1 - Math.min(1, this.flare * 1.6));
+    const g = c.createRadialGradient(x, y, r * 0.35, x, y, r);
+    g.addColorStop(0, 'rgb(16 6 34 / 0)'); g.addColorStop(0.7, 'rgb(16 6 34 / .55)'); g.addColorStop(1, 'rgb(16 6 34 / 1)');
+    c.save(); round(c, -M + 4, -M + 2, W + 2 * M - 8, H + 2 * M - 12, 46); c.globalAlpha = k; c.fillStyle = g; c.fill(); c.restore();
   }
 
   drawGoo(c) {
@@ -482,7 +506,7 @@ export class Board {
     if (this.focus === i) { j.path(c); c.lineWidth = 16; c.strokeStyle = '#fff'; c.stroke(); }
     const d = this.drag, look = d?.i === i ? [Math.sign(j.vx) * Math.min(1, Math.abs(j.vx) / 200), Math.sign(j.vy) * Math.min(1, Math.abs(j.vy) / 200)]
       : d ? (() => { const o = this.jellies[d.i], x = o.px + o.cx - j.px - j.cx, y = o.py + o.cy - j.py - j.cy, q = Math.hypot(x, y) || 1; return [x / q, y / q]; })() : [0, 0];
-    j.draw(c, { t, mood: j.frozen ? 'cold' : mood, look, topping: save.topping, skin: save.skin, glow: this.hinted === i || this.aim ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
+    j.draw(c, { t, mood: j.frozen ? 'cold' : mood, look, topping: save.topping, skin: save.skin, face: save.face, glow: this.hinted === i || this.aim ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
     if (stick) { c.save(); c.globalAlpha = 0.4; stick(); c.restore(); }
     if (j.frozen) this.drawIce(c, j);
     if (this.mine && !this.mine(i)) {

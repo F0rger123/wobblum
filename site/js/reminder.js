@@ -6,8 +6,8 @@ export function reminder(note, now) {
   yesterday.setDate(yesterday.getDate() - 1);
   const did = note.lastDaily === dayKey(now);
   const away = note.lastPlayed ? Math.floor((now - note.lastPlayed) / 864e5) : 0;
-  if (!did && note.streak > 1 && note.lastDaily === dayKey(yesterday))
-    return { title: `Keep your ${note.streak}-day streak`, body: "Today's tray is still waiting for you.", url: './?daily' };
+  if (note.streak > 1 && (note.lastDay ?? note.lastDaily) === dayKey(yesterday))
+    return { title: `Keep your ${note.streak}-day streak`, body: "Clear any tray today and it lives on.", url: './?daily' };
   if (away >= 4 && note.next)
     return { title: 'Your jellies are getting restless', body: `Level ${note.next} is right where you left it.`, url: './?next' };
   if (note.lastGift !== dayKey(now))
