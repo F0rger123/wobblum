@@ -49,13 +49,13 @@ Haptics work on Android. On iPhone they depend on the iOS version, because Apple
 
 ## 🏁 Playing with friends
 
-Tap **Friends**, pick a mode, and send the link. The game starts when they open it.
+Tap **Friends**, pick a mode, and send the link. The game starts when they open it, and rounds keep coming until one of you taps the back arrow.
 
 | | |
 |---|---|
 | **Team up** | One tray, two phones. Each of you can only move your own jellies. |
 | **Party race** | Every slurp earns a drop. Spend drops to goo, freeze or flip the other player. |
-| **Race** | Same tray, first to clear it. Best of five. |
+| **Race** | Same tray, first to clear it wins the round. |
 | **Challenge** | Set a time now, let them beat it whenever. |
 | **One phone** | Two trays on one screen, face to face. |
 

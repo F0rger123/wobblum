@@ -23,6 +23,12 @@ test('shared-tray and prank messages are checked', () => {
   assert.equal(readMessage('{"t":"round","n":5,"score":[0,0],"mode":"x"}').mode, 'race');
   for (const bad of ['{"t":"move","i":99,"to":1}', '{"t":"tray","i":0,"ack":0,"pos":[-2]}', '{"t":"prank","k":"toString"}', '{"t":"say","k":9}']) assert.equal(readMessage(bad), null);
 });
+test('a match can go on for as many rounds as players like', () => {
+  assert.deepEqual(readMessage('{"t":"round","v":2,"n":5,"score":[41,37],"mode":"race"}'), { t: 'round', v: 2, n: 5, score: [41, 37], mode: 'race' });
+  assert.deepEqual(readMessage('{"t":"end","win":true,"score":[42,37]}'), { t: 'end', win: true, score: [42, 37], ms: 0 });
+  // The older version, which stopped at three wins, sends no version number.
+  assert.equal(readMessage('{"t":"round","n":5,"score":[0,0]}').v, 1);
+});
 test('the faster finish wins the round', () => {
   assert.ok(hostWins(900, null)); assert.ok(hostWins(900, 950));
   assert.ok(!hostWins(null, 900)); assert.ok(!hostWins(950, 900));
@@ -33,5 +39,5 @@ test('challenge links are checked', () => {
 });
 test('messages from the other phone are checked', () => {
   assert.deepEqual(readMessage('{"t":"gone","v":2,"x":"<b>"}'), { t: 'gone', v: 2 });
-  for (const bad of ['', 'nope', 'null', '{"t":"gone","v":"2"}', '{"t":"round","n":-1,"score":[0,0]}', '{"t":"end","win":1,"score":[0,0]}', '{"t":"end","win":true,"score":[9,0]}', 'x'.repeat(300)]) assert.equal(readMessage(bad), null);
+  for (const bad of ['', 'nope', 'null', '{"t":"gone","v":"2"}', '{"t":"round","n":-1,"score":[0,0]}', '{"t":"end","win":1,"score":[0,0]}', '{"t":"end","win":true,"score":[10000,0]}', 'x'.repeat(300)]) assert.equal(readMessage(bad), null);
 });

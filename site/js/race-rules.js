@@ -1,7 +1,6 @@
 // Race rules with no page or network code, so tests can share them.
 import { CAMPAIGN } from './levels.js';
 
-export const GOAL = 3;   // rounds to win a match
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ';   // no vowels, so codes never spell anything
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), v => LETTERS[v % LETTERS.length]).join('');
 export const cleanCode = text => String(text).toUpperCase().replace(/[^A-Z]/g, '');
@@ -37,9 +36,9 @@ export function readMessage(text) {
   if (typeof text !== 'string' || text.length > 400) return null;
   let m;
   try { m = JSON.parse(text); } catch { return null; }
-  const score = s => Array.isArray(s) && s.length === 2 && s.every(v => whole(v, GOAL));
+  const score = s => Array.isArray(s) && s.length === 2 && s.every(v => whole(v, 9999));
   switch (m?.t) {
-    case 'round': return whole(m.n, 1e5) && score(m.score) ? { t: 'round', n: m.n, score: m.score, mode: MODES.includes(m.mode) ? m.mode : 'race' } : null;
+    case 'round': return whole(m.n, 1e5) && score(m.score) ? { t: 'round', v: whole(m.v, 99) ? m.v : 1, n: m.n, score: m.score, mode: MODES.includes(m.mode) ? m.mode : 'race' } : null;
     case 'gone': return whole(m.v, 99) ? { t: 'gone', v: m.v } : null;
     case 'done': return whole(m.ms, 36e5) ? { t: 'done', ms: m.ms } : null;
     case 'end': return typeof m.win === 'boolean' && score(m.score) ? { t: 'end', win: m.win, score: m.score, ms: whole(m.ms, 36e5) ? m.ms : 0 } : null;
@@ -48,7 +47,7 @@ export function readMessage(text) {
     // Shared trays. Squares are numbered across then down; -1 means out through a mouth.
     case 'move': return whole(m.i, 19) && whole(m.to + 1, 99) ? { t: 'move', i: m.i, to: m.to } : null;
     case 'tray': return whole(m.i, 19) && whole(m.ack, 1e6) && Array.isArray(m.pos) && m.pos.length <= 20 && m.pos.every(v => whole(v + 1, 99)) ? { t: 'tray', i: m.i, ack: m.ack, pos: m.pos } : null;
-    case 'again': case 'bye': return { t: m.t };
+    case 'hi': case 'bye': return { t: m.t };
     default: return null;
   }
 }
