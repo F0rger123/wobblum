@@ -10,7 +10,7 @@ const calm = () => save.calm || matchMedia('(prefers-reduced-motion: reduce)').m
 const round = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
 
 export class Board {
-  /** hooks: onMove(i, to), onStep(), onBump(), onStuck(i), onPick(i), onGone(i), onThaw(n), onFlip(night), onNotMine(i) */
+  /** hooks: onMove(i, to), onStep(), onBump(), onStuck(i), onPick(i), onGone(i), onThaw(n), onFlip(night), onNotMine(i), onStick(i) */
   constructor(host, hooks) {
     this.host = host;
     this.hooks = hooks;
@@ -291,8 +291,14 @@ export class Board {
       if (v === d[axis]) return false;
       const ok = (a, b) => (axis === 'x' ? this.free(d, a, b) : this.free(d, b, a));
       if (ok(v, d[other])) { d[axis] = v; return true; }
-      const snapped = Math.round(d[other]);
-      if (snapped !== d[other] && Math.abs(snapped - d[other]) < 0.4 && ok(v, snapped)) { d[other] = snapped; d[axis] = v; return true; }
+      // Lining up costs a little ground the other way, so it must win back more than it gives up.
+      // Without that check the two directions undo each other and the jelly sticks to the spot.
+      const lane = Math.round(d[other]), aim = axis === 'x' ? ty : tx;
+      if (lane !== d[other]) {
+        let far = d[axis];
+        for (let next = toward(far, target); next !== far && ok(next, lane); next = toward(far, target)) far = next;
+        if (Math.abs(far - d[axis]) > Math.abs(lane - aim) - Math.abs(d[other] - aim) + 1e-6) { d[other] = lane; d[axis] = far; return true; }
+      }
       const edge = Math.round(d[axis]);
       if (edge !== d[axis] && Math.sign(edge - d[axis]) === Math.sign(target - d[axis]) && ok(edge, d[other])) d[axis] = edge;
       return false;
@@ -301,6 +307,10 @@ export class Board {
       const xFirst = Math.abs(tx - d.x) >= Math.abs(ty - d.y);
       const a = xFirst ? step('x', tx) : step('y', ty), b = xFirst ? step('y', ty) : step('x', tx);
       if (!a && !b) break;
+    }
+    if (raft.axis && !d.told) {
+      const gx = Math.abs(wx - d.sx), gy = Math.abs(wy - d.sy);
+      if (raft.axis === 'v' ? gx > 60 && gx > gy : gy > 60 && gy > gx) { d.told = true; j.shake = 1; this.hooks.onStick?.(d.i); }
     }
     const cx = Math.round(d.x), cy = Math.round(d.y);
     // Pulling at least a third of a cell past the edge, in front of an open gate, gets slurped.
@@ -349,7 +359,7 @@ export class Board {
     if (this.mine && !this.mine(i)) { this.jellies[i].shake = 1; this.hooks.onNotMine?.(i); return; }
     if (isAnchored(this.level, this.state, i)) { this.jellies[i].shake = 1; this.hooks.onStuck(i); return; }
     const [dx, dy] = SIDES[side], to = { x: p.x + dx, y: p.y + dy }, raft = this.level.rafts[i];
-    if (raft.axis && raft.axis !== (dx ? 'h' : 'v')) return;
+    if (raft.axis && raft.axis !== (dx ? 'h' : 'v')) { this.jellies[i].shake = 1; this.hooks.onStick?.(i); return; }
     this.clearHint();
     if (reach(this.level, this.state, i).spots.some(s => s.x === to.x && s.y === to.y)) { this.hooks.onStep(); this.hooks.onMove(i, to); return; }
     const k = gateFrom(this.level, this.state, blockedGrid(this.level, this.state, i), i, p.x, p.y, side);
@@ -495,17 +505,25 @@ export class Board {
     const j = this.jellies[i], r = this.level.rafts[i];
     c.save();
     if (j.shake) c.translate(Math.sin(j.shake * 26) * 7 * j.shake, 0);
-    let stick;
+    let stick, heads;
     if (r.axis) {
       const [fx, fy] = j.midCell, flat = r.axis === 'h', lane = flat ? fy : fx;
       const mine = r.cells.filter(q => (flat ? q[1] : q[0]) === lane).map(q => (flat ? q[0] : q[1]));
       const lo = Math.min(...mine) * U - 9, hi = (Math.max(...mine) + 1) * U + 9, mid = (lane + 0.8) * U;
       stick = () => { c.beginPath(); if (flat) { c.moveTo(j.px + lo, j.py + mid); c.lineTo(j.px + hi, j.py + mid); } else { c.moveTo(j.px + mid, j.py + lo); c.lineTo(j.px + mid, j.py + hi); } c.lineCap = 'round'; c.lineWidth = 13; c.strokeStyle = '#7a4a1e'; c.stroke(); c.lineWidth = 7; c.strokeStyle = '#f3cf94'; c.stroke(); };
       stick();
+      // An arrowhead at each end shows the only way it can go.
+      heads = () => {
+        c.beginPath();
+        for (const [end, back] of [[lo + 21, 17], [hi - 21, -17]]) for (const side of [-15, 15]) {
+          if (flat) { c.moveTo(j.px + end, j.py + mid); c.lineTo(j.px + end + back, j.py + mid + side); } else { c.moveTo(j.px + mid, j.py + end); c.lineTo(j.px + mid + side, j.py + end + back); }
+        }
+        c.lineCap = 'round'; c.lineWidth = 15; c.strokeStyle = '#7a4a1e'; c.stroke(); c.lineWidth = 7; c.strokeStyle = '#fff6dc'; c.stroke();
+      };
     }
     if (this.focus === i) { j.path(c); c.lineWidth = 16; c.strokeStyle = '#fff'; c.stroke(); }
     j.draw(c, { t, topping: save.topping, skin: save.skin, glow: this.hinted === i || this.aim ? 0.18 + Math.sin(t * 7) * 0.18 : 0 });
-    if (stick) { c.save(); c.globalAlpha = 0.4; stick(); c.restore(); }
+    if (stick) { c.save(); c.globalAlpha = 0.75; stick(); c.restore(); heads(); }
     if (j.frozen) this.drawIce(c, j);
     if (this.mine && !this.mine(i)) {
       // The other player's jelly: veiled, with a dashed edge.

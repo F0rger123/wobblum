@@ -6,7 +6,7 @@ import { buzz, sound } from './feel.js';
 import { ROOMS_URL } from './config.js';
 import { connect } from './net.js';
 import { linkTo, send } from './native.js';
-import { ONLINE, PRANKS, SAYINGS, SHARED, TEAM, cleanCode, draw, hostWins, newCode, ownersOf, readChallenge, validCode } from './race-rules.js';
+import { MODES, ONLINE, PRANKS, SAYINGS, SHARED, TEAM, cleanCode, draw, hostWins, newCode, ownersOf, readChallenge, validCode } from './race-rules.js';
 import { dayKey, persist, save } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -16,7 +16,7 @@ const PROBLEM = {
   expired: 'Nobody joined for 15 minutes, so the room closed. Make a new one when your friend is ready.',
   offline: 'Could not reach the matchmaker. Check your internet and try again.',
   blocked: 'These two networks would not connect. Try both phones on the same Wi-Fi.',
-  left: 'Your friend left, or the connection dropped.',
+  left: 'Your friend left, or could not get back online.',
   old: 'One of you has an older Wobblum. Close it and open it again on both phones, then make a new room.',
 };
 
@@ -28,7 +28,7 @@ const HOW = {
 };
 const ASK = { race: 'Race me at Wobblum', party: 'Party race me at Wobblum, pranks included', team: 'Team up with me in Wobblum' };
 
-/** ui: { show, sheet, toast, home, screen, openTray(n, title, team), board, wobble, state(), put(state), invite } */
+/** ui: { renew(query), show, sheet, toast, home, screen, openTray(n, title, team), board, wobble, state(), put(state), invite } */
 export function setupRace(ui) {
   const { show, sheet, board } = ui;
   let r = null;   // the online match
@@ -105,7 +105,8 @@ export function setupRace(ui) {
     ui.openTray(n, team ? `Tray ${r.score[0] + 1}` : `Round ${r.score[0] + r.score[1] + 1}`, team);
     board.locked = true;
     $('rival').hidden = team;
-    $('lesson').hidden = !first; $('lesson').textContent = HOW[r.mode];
+    r.tip = first ? HOW[r.mode] : ''; note();
+    awake(true);
     if (team) {
       const owners = ownersOf(CAMPAIGN[n]), me = r.host ? 0 : 1;
       board.mine = i => owners[i] === me;
@@ -121,7 +122,24 @@ export function setupRace(ui) {
       if (team) r.tick = setInterval(() => { if (r?.live) $('tide').textContent = timeOf((r.spent || 0) + performance.now() - r.t0).slice(0, -2); }, 250);
     });
   }
+  /** Tells the player when the line is down. The tray stays playable and catches up by itself. */
+  function note() {
+    const text = r.link.up ? r.tip : 'Connection lost. Getting your friend back. You can keep playing.';
+    $('lesson').hidden = !text; $('lesson').textContent = text;
+  }
+  /** A phone that dims and locks drops the line, so keep the screen on during a match. */
+  let lamp = null, lit = false;
+  async function awake(on) {
+    lit = on;
+    if (!on) { lamp?.release().catch(() => {}); lamp = null; return; }
+    if (document.hidden || (lamp && !lamp.released)) return;
+    const got = await navigator.wakeLock?.request('screen').catch(() => null);
+    if (lit) lamp = got; else got?.release().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (lit && !document.hidden) awake(true); });
   function deal() {
+    // Nobody starts a round alone.
+    if (!r.link.up) { r.due = deal; return; }
     const n = draw(r.mode === 'team' ? TEAM : ONLINE, r.n);
     r.link.send({ t: 'round', v: 2, n, mode: r.mode, score: [r.score[1], r.score[0]] });
     round(n);
@@ -133,6 +151,8 @@ export function setupRace(ui) {
     const mine = r;
     setTimeout(() => {
       if (r !== mine || r.phase !== 'play') return;
+      // The friend may have finished first while the line was down, so hear them out.
+      if (!r.link.up) { r.judging = false; r.due = judge; return; }
       const win = hostWins(r.mine, r.theirs), score = [r.score[0] + (win ? 1 : 0), r.score[1] + (win ? 0 : 1)];
       r.link.send({ t: 'end', win: !win, score: [score[1], score[0]] });
       ended(win, score);
@@ -170,7 +190,7 @@ export function setupRace(ui) {
       <span class="purse earn"><i></i>+${m.earned}</span>${m.extra ? '<p>Includes 50 for playing with a friend today.</p>' : ''}
       <div class="acts"><button class="jb cherry big" id="more">Play with friends</button>${DONE}</div></div>`, { more: menu, done: () => sheet.close() });
   }
-  function tidy() { clearInterval(r?.tick); r = null; extras(); board.mine = null; if (board.level) board.calmDown(); }
+  function tidy() { clearInterval(r?.tick); r = null; awake(false); extras(); board.mine = null; if (board.level) board.calmDown(); }
   function leave() {
     clearTimeout(clock); clearInterval(solo?.tick); solo = null;
     const match = r;
@@ -269,6 +289,7 @@ export function setupRace(ui) {
   }
 
   function link(host, code, onReady, mode = 'race') {
+    const greet = () => { clearTimeout(mine.greet); mine.greet = setTimeout(() => { if (r === mine && mine.phase === 'wait' && mine.link.up) trouble('old'); }, 4000); };
     const mine = r = { host, code, mode, spent: 0, earned: 0, extra: 0, best: false, greet: 0, charge: 0, phase: 'wait', score: [0, 0], n: -1 };
     mine.link = connect({
       code, host, onReady,
@@ -276,16 +297,25 @@ export function setupRace(ui) {
         if (r !== mine) return;
         sound('thaw'); buzz('win');
         // Phones on the version that stopped at three wins never say hi.
-        if (host) mine.greet = setTimeout(() => { if (r === mine && mine.phase === 'wait') trouble('old'); }, 4000);
+        if (host) greet();
         else mine.link.send({ t: 'hi' });
       },
       onMessage: m => { if (r === mine) hear(m); },
+      onDrop: () => { if (r === mine && mine.phase !== 'wait') { note(); sound('stuck'); } },
+      onBack: () => {
+        if (r !== mine) return;
+        if (mine.phase === 'wait') { if (host) greet(); return; }
+        note(); sound('thaw'); buzz('pick'); ui.toast('Connected again.');
+        const due = mine.due; mine.due = null; due?.();
+      },
       onLost: why => { if (r === mine) trouble(why); },
     });
   }
-  function make(mode) {
-    const code = newCode();
+  let asked = 0;
+  async function make(mode) {
+    const code = newCode(), ask = ++asked;
     show('<h2>Making a room</h2><p>One moment.</p>');
+    if (await ui.renew(`make=${mode}`) || ask !== asked || !sheet.open) return;
     link(true, code, () => {
       if (r?.phase !== 'wait') return;
       show(`<h2>Room ready</h2><p>Send the link or read out the code, then come back to this screen. It starts when your friend joins.</p>
@@ -296,8 +326,10 @@ export function setupRace(ui) {
       });
     }, mode);
   }
-  function join(code) {
+  async function join(code) {
+    const ask = ++asked;
     show(`<h2>Joining ${code}</h2><p>Finding your friend. They need Wobblum open on their room screen.</p><div class="acts"><button class="jb cream" id="done">Cancel</button></div>`, { done: () => sheet.close() });
+    if (await ui.renew(`race=${code}`) || ask !== asked || !sheet.open) return;
     link(false, code);
   }
   function ask() {
@@ -323,6 +355,7 @@ export function setupRace(ui) {
     { team: () => make('team'), party: () => make('party'), 'race-live': () => make('race'), ask, dare: () => challenge(), share: () => { sheet.close(); duel(); }, 'invite-too': ui.invite });
   }
   sheet.addEventListener('close', () => {
+    if (!sheet.open) asked++;
     // Backing out of a waiting room closes it.
     if (r?.phase === 'wait' && !sheet.open) leave();
   });
@@ -336,7 +369,7 @@ export function setupRace(ui) {
         const side = { k, pit: $(`pit-${id}`), call: $(`call-${id}`), won: $(`won-${id}`) };
         side.board = new Board(side.pit, {
           onPick: () => { sound('pick'); buzz('pick'); }, onStep: () => sound('tick', 2 + k * 2), onBump: () => { sound('bump'); buzz('bump'); },
-          onStuck: () => { sound('stuck'); buzz('stuck'); }, onGone: () => { sound('gulp', side.state.gone); buzz('slurp'); }, onThaw: () => sound('thaw'), onFlip: () => {},
+          onStuck: () => { sound('stuck'); buzz('stuck'); }, onStick: () => { sound('stuck'); buzz('stuck'); }, onGone: () => { sound('gulp', side.state.gone); buzz('slurp'); }, onThaw: () => sound('thaw'), onFlip: () => {},
           onMove: (i, to) => {
             side.state = apply(side.state, i, to);
             sound(to === 'out' ? 'slurp' : 'drop');
@@ -405,6 +438,7 @@ export function setupRace(ui) {
     },
     leave, move, countdown, stopCount,
     invited(text) { const code = cleanCode(text); if (ROOMS_URL && validCode(code)) join(code); else menu(); },
+    made(mode) { if (ROOMS_URL && MODES.includes(mode)) make(mode); else menu(); },
     dared(text) { const c = readChallenge(text); if (c) dared(c.n, c.ms); else menu(); },
   };
 }

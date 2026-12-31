@@ -41,3 +41,9 @@ test('messages from the other phone are checked', () => {
   assert.deepEqual(readMessage('{"t":"gone","v":2,"x":"<b>"}'), { t: 'gone', v: 2 });
   for (const bad of ['', 'nope', 'null', '{"t":"gone","v":"2"}', '{"t":"round","n":-1,"score":[0,0]}', '{"t":"end","win":1,"score":[0,0]}', '{"t":"end","win":true,"score":[10000,0]}', 'x'.repeat(300)]) assert.equal(readMessage(bad), null);
 });
+test('numbered messages keep their number and beats are checked', () => {
+  assert.deepEqual(readMessage('{"t":"gone","v":2,"id":7}'), { t: 'gone', v: 2, id: 7 });
+  assert.deepEqual(readMessage('{"t":"gone","v":2,"id":-7}'), { t: 'gone', v: 2 });
+  assert.deepEqual(readMessage('{"t":"ping","got":3}'), { t: 'ping', got: 3 });
+  assert.equal(readMessage('{"t":"ping"}'), null);
+});

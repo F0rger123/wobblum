@@ -31,11 +31,16 @@ export function readChallenge(text) {
   const [, n, ms] = /^(\d{1,5})\.(\d{3,7})$/.exec(text) || [];
   return n && CAMPAIGN[n] && Number(ms) < 36e5 ? { n: Number(n), ms: Number(ms) } : null;
 }
-/** Checks a message from the other phone. Returns null for anything unexpected. */
+/** Checks a message from the other phone. Returns null for anything unexpected. `id` is its number in line, when it has one. */
 export function readMessage(text) {
   if (typeof text !== 'string' || text.length > 400) return null;
   let m;
   try { m = JSON.parse(text); } catch { return null; }
+  const out = check(m);
+  if (out && m.id && whole(m.id, 1e9)) out.id = m.id;
+  return out;
+}
+function check(m) {
   const score = s => Array.isArray(s) && s.length === 2 && s.every(v => whole(v, 9999));
   switch (m?.t) {
     case 'round': return whole(m.n, 1e5) && score(m.score) ? { t: 'round', v: whole(m.v, 99) ? m.v : 1, n: m.n, score: m.score, mode: MODES.includes(m.mode) ? m.mode : 'race' } : null;
@@ -47,6 +52,7 @@ export function readMessage(text) {
     // Shared trays. Squares are numbered across then down; -1 means out through a mouth.
     case 'move': return whole(m.i, 19) && whole(m.to + 1, 99) ? { t: 'move', i: m.i, to: m.to } : null;
     case 'tray': return whole(m.i, 19) && whole(m.ack, 1e6) && Array.isArray(m.pos) && m.pos.length <= 20 && m.pos.every(v => whole(v + 1, 99)) ? { t: 'tray', i: m.i, ack: m.ack, pos: m.pos } : null;
+    case 'ping': return whole(m.got, 1e9) ? { t: 'ping', got: m.got } : null;
     case 'hi': case 'bye': return { t: m.t };
     default: return null;
   }

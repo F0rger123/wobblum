@@ -198,6 +198,7 @@ const board = new Board($('board'), {
     if (n > 1) { sound('combo', n); board.say(PRAISE[n], x, y, 50 + n * 7); }
   },
   onUnlock: () => { sound('unlock'); buzz('thaw'); },
+  onStick: i => { sound('stuck'); buzz('stuck'); toast(`This jelly is on a stick. It only slides ${game.level.rafts[i].axis === 'h' ? 'left and right' : 'up and down'}.`); },
   onNotMine: () => { sound('stuck'); buzz('stuck'); toast('That one is your friend\'s. Only they can move it.'); },
   onThaw: n => { buzz('thaw'); sound('thaw'); toast(n === 1 ? 'Thawed! That one can move.' : 'Thawed! Those can move.'); },
   onFlip: night => { sound(night ? 'night' : 'day'); document.documentElement.classList.toggle('night', night); tide(night); },
@@ -476,7 +477,20 @@ $('hint').onclick = async () => {
 
 /** Replaces the puzzle state from outside, for trays shared with a friend. */
 function put(state) { game.state = state; board.sync(state); status(); if (isWon(state)) win(); }
-const race = setupRace({ show, sheet, toast, home, screen, board, wobble, put, state: () => game.state, invite, openTray: (n, title, team) => open({ kind: 'race', n, title, team }) });
+/** Both phones should run the same version, so rooms look for a new one first. True means the page is about to reload into `query`. */
+let renewing = false;
+async function renew(query) {
+  const late = new Promise(ok => setTimeout(ok, 3000, false));
+  if (!await Promise.race([checkNow().catch(() => false), late])) return false;
+  history.replaceState(null, '', `?${query}`);
+  renewing = true;
+  await new Promise(ok => setTimeout(ok, 12000));
+  // The update never arrived, so carry on with this version.
+  renewing = false;
+  history.replaceState(null, '', location.pathname);
+  return false;
+}
+const race = setupRace({ renew, show, sheet, toast, home, screen, board, wobble, put, state: () => game.state, invite, openTray: (n, title, team) => open({ kind: 'race', n, title, team }) });
 const modes = setupModes({ show, sheet, home, board, wobble, purse, streakLine, countdown: race.countdown, stopCount: race.stopCount, openTray: open });
 $('modes').onclick = modes.menu;
 const shop = setupShop({ show, sheet, toastIn, purse, wobble });
@@ -608,6 +622,7 @@ function route(url) {
   else if (q.has('next')) open({ kind: 'level', n: nextLevel() ?? TOTAL - 1 });
   else if (q.has('beat')) race.dared(q.get('beat'));
   else if (q.has('race')) race.invited(q.get('race'));
+  else if (q.has('make')) race.made(q.get('make'));
   else if (q.has('mode')) modes.dared(q.get('mode'));
   else if (q.has('hi')) welcome();
   else if (q.has('gift')) { home(); gifts(); }
@@ -634,6 +649,7 @@ keepFresh({
   // Reload from the menus, or while the app is in the background with a puzzle that can be put back.
   // Races and timed runs are never interrupted.
   canReload: () => {
+    if (renewing) return true;
     if (sheet.open) return false;
     if (!$('home').hidden || !$('map').hidden) return true;
     if (!document.hidden || !game || board.locked || board.drag || !['level', 'daily'].includes(game.id.kind)) return false;

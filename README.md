@@ -49,7 +49,7 @@ Haptics work on Android. On iPhone they depend on the iOS version, because Apple
 
 ## 🏁 Playing with friends
 
-Tap **Friends**, pick a mode, and send the link. The game starts when they open it, and rounds keep coming until one of you taps the back arrow.
+Tap **Friends**, pick a mode, and send the link. The game starts when they open it, and rounds keep coming until one of you taps the back arrow. If a phone loses signal, the game waits up to 90 seconds and picks up where it was.
 
 | | |
 |---|---|

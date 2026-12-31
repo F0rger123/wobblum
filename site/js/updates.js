@@ -7,18 +7,20 @@ export const isInstalled = () => matchMedia('(display-mode: standalone)').matche
 export const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const canRemind = () => !!app || !!PUSH_URL && 'PushManager' in window && 'Notification' in window;
 
-let reg = null;
+let reg = null, waiting = false, found;
+const looked = new Promise(ok => { found = ok; });
 /** Asks for a new release now. True if one is on its way. */
 export async function checkNow() {
+  await looked;
+  if (waiting) return true;
   if (!reg) return false;
   await reg.update();
   return !!(reg.installing || reg.waiting);
 }
 /** Looks for a new release on launch, on return to the app, when back online, and every 5 minutes while open. */
 export async function keepFresh({ onUpdated, canReload }) {
-  if (!('serviceWorker' in navigator)) return;
+  if (!('serviceWorker' in navigator)) { found(); return; }
   let had = !!navigator.serviceWorker.controller;
-  let waiting = false;
   const settle = () => { if (waiting && canReload()) location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!had) { had = true; return; }   // first install, page is already current
@@ -28,6 +30,7 @@ export async function keepFresh({ onUpdated, canReload }) {
   setInterval(settle, 1000);
   // Only stamped releases have a runnable worker, so this fails quietly in local development.
   reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => null);
+  found();
   const check = () => reg?.update().catch(() => {});
   document.addEventListener('visibilitychange', () => { if (document.hidden) settle(); else check(); });
   addEventListener('online', check);
